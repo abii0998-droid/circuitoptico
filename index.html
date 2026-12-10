@@ -1,0 +1,2530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Editor CAD vectorial de circuitos ópticos con biblioteca científica completa, modo oscuro y exportación a SVG, PNG 3x, draw.io y JSON." />
+  <meta name="color-scheme" content="light dark" />
+  <title>Editor de Circuito Óptico</title>
+  <!-- Favicon SVG inline (prisma y haz láser) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1120'/%3E%3Cpolygon points='16,6 26,24 6,24' fill='none' stroke='%2338bdf8' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cline x1='2' y1='17' x2='13' y2='15' stroke='%23ef4444' stroke-width='2.2' stroke-linecap='round'/%3E%3Cline x1='19' y1='15' x2='30' y2='11' stroke='%2322c55e' stroke-width='2' stroke-linecap='round'/%3E%3Cline x1='19' y1='17' x2='30' y2='19' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    /* =========================================================================
+       VARIABLES DE TEMA (MODO CLARO Y MODO OSCURO)
+       ========================================================================= */
+    :root {
+      --bg-app: #f8fafc;
+      --bg-panel: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-hover: #e2e8f0;
+      --bg-canvas: #ffffff;
+      --grid-major: #e2e8f0;
+      --grid-minor: #cbd5e1;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #93c5fd;
+      --accent-text: #1d4ed8;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-text: #b91c1c;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.14);
+      --toast-bg: #0f172a;
+      --toast-text: #f8fafc;
+      --scroll-thumb: #cbd5e1;
+      --scroll-hover: #94a3b8;
+    }
+
+    [data-theme="dark"] {
+      --bg-app: #0b1120;
+      --bg-panel: #111827;
+      --bg-subtle: #1e293b;
+      --bg-hover: #334155;
+      --bg-canvas: #0b1120;
+      --grid-major: #1e293b;
+      --grid-minor: #334155;
+      --border: #334155;
+      --border-soft: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #cbd5e1;
+      --text-dim: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-border: rgba(56, 189, 248, 0.45);
+      --accent-text: #7dd3fc;
+      --danger-bg: rgba(239, 68, 68, 0.15);
+      --danger-border: rgba(248, 113, 113, 0.4);
+      --danger-text: #fca5a5;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 6px 16px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 14px 32px rgba(0, 0, 0, 0.6);
+      --toast-bg: #1e293b;
+      --toast-text: #f8fafc;
+      --scroll-thumb: #334155;
+      --scroll-hover: #475569;
+    }
+
+    /* =========================================================================
+       RESET Y LAYOUT BASE (100% SIN DEPENDENCIAS EXTERNAS)
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    body { display: flex; flex-direction: column; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
+
+    button, input, select { font-family: inherit; color: inherit; }
+    button { background: none; border: none; cursor: pointer; }
+    .hidden { display: none !important; }
+
+    /* =========================================================================
+       BARRA SUPERIOR
+       ========================================================================= */
+    .topbar {
+      height: 54px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 30;
+      box-shadow: var(--shadow-sm);
+    }
+    .topbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border-soft);
+      flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    [data-theme="dark"] .brand-icon { color: #0b1120; }
+    .brand-title { font-size: 12px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 10px; color: var(--text-dim); line-height: 1.15; }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--bg-subtle); color: var(--text-main); }
+    .icon-btn:disabled { opacity: 0.35; pointer-events: none; }
+
+    .seg-control {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .seg-btn {
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--text-main); }
+    .seg-btn.active {
+      background: var(--bg-panel);
+      color: var(--accent-text);
+      font-weight: 600;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--bg-subtle); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    [data-theme="dark"] .btn-primary { color: #0b1120; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+    .divider-v { width: 1px; height: 22px; background: var(--border-soft); margin: 0 2px; flex-shrink: 0; }
+
+    /* Menú desplegable de Exportación */
+    .dropdown-wrap { position: relative; }
+    .dropdown-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      width: 280px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg);
+      padding: 6px 0;
+      z-index: 60;
+      font-size: 12px;
+    }
+    .dropdown-sec {
+      padding: 6px 12px 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+    }
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text-main);
+      transition: background 0.12s;
+    }
+    .dropdown-item:hover { background: var(--bg-subtle); }
+    .dropdown-item.highlight {
+      color: var(--accent-text);
+      font-weight: 600;
+      background: var(--accent-soft);
+    }
+    .dropdown-item.highlight:hover { filter: brightness(0.96); }
+    .dropdown-sep { height: 1px; background: var(--border-soft); margin: 5px 0; }
+    .badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-border);
+    }
+    .export-theme-row {
+      padding: 4px 12px 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+    }
+    .exp-th-btn {
+      padding: 5px 4px;
+      font-size: 11px;
+      font-weight: 500;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      text-align: center;
+      transition: all 0.12s;
+    }
+    .exp-th-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       ZONA PRINCIPAL Y PANELES LATERALES
+       ========================================================================= */
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+    .left-panel {
+      width: 264px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 20;
+    }
+    .search-box {
+      padding: 10px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--bg-subtle);
+    }
+    .search-wrap { position: relative; }
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dim);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      padding: 7px 26px 7px 28px;
+      font-size: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-main);
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .search-clear {
+      position: absolute;
+      right: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-dim);
+      font-size: 12px;
+      padding: 2px 4px;
+    }
+    .search-hint { font-size: 10px; color: var(--text-dim); margin-top: 6px; }
+
+    .palette-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cat-card {
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+    .cat-header {
+      width: 100%;
+      padding: 7px 10px;
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-main);
+      transition: background 0.12s;
+    }
+    .cat-header:hover { background: var(--bg-hover); }
+    .cat-items { padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+    .palette-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      cursor: grab;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-main);
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .palette-item:hover { background: var(--bg-subtle); border-color: var(--border); }
+    .palette-item:active { background: var(--accent-soft); border-color: var(--accent-border); }
+    .palette-tag {
+      width: 44px;
+      height: 22px;
+      flex-shrink: 0;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .palette-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* LIENZO SVG */
+    .canvas-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: var(--bg-canvas);
+    }
+    #canvas-svg {
+      touch-action: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .selectable-item { cursor: pointer; }
+    .selectable-item:hover .hover-ring { opacity: 0.45; }
+    .label-draggable { cursor: move; }
+    .handle-point { cursor: crosshair; transition: r 0.1s ease; }
+    .handle-point:hover { r: 7; }
+    .resize-handle { cursor: nwse-resize; }
+    .panning-cursor { cursor: grab !important; }
+    .panning-active { cursor: grabbing !important; }
+
+    .mode-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      box-shadow: var(--shadow-md);
+      z-index: 15;
+      pointer-events: none;
+    }
+    [data-theme="dark"] .mode-banner { color: #0b1120; }
+
+    .floating-controls {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      box-shadow: var(--shadow-md);
+      z-index: 15;
+      font-size: 12px;
+    }
+    .float-btn {
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-weight: 500;
+      color: var(--text-muted);
+      border: 1px solid transparent;
+      transition: all 0.12s;
+    }
+    .float-btn:hover { background: var(--bg-subtle); color: var(--text-main); }
+    .float-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+    .float-sq {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .float-sq:hover { background: var(--bg-subtle); }
+    .zoom-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      width: 42px;
+      text-align: center;
+    }
+
+    /* PANEL DERECHO (PROPIEDADES) */
+    .right-panel {
+      width: 284px;
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px;
+      z-index: 20;
+    }
+    .insp-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .insp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .insp-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent-text);
+    }
+    .insp-field { display: flex; flex-direction: column; gap: 5px; }
+    .insp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .insp-label { font-size: 12px; font-weight: 500; color: var(--text-main); }
+    .insp-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--text-dim); }
+    .insp-input, .insp-select {
+      width: 100%;
+      padding: 6px 9px;
+      font-size: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-main);
+      outline: none;
+    }
+    .insp-input:focus, .insp-select:focus { border-color: var(--accent); }
+    .insp-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .insp-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .insp-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .chip-btn {
+      padding: 5px 4px;
+      font-size: 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      text-align: center;
+      transition: all 0.12s;
+    }
+    .chip-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+    .chip-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .swatch-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+    .swatch-btn {
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .swatch-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .swatch-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .insp-range { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .insp-color {
+      width: 34px;
+      height: 28px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .insp-actions {
+      padding-top: 10px;
+      border-top: 1px solid var(--border-soft);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-danger {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-text);
+    }
+    .btn-danger:hover { filter: brightness(0.95); }
+    .btn-soft {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+    }
+    .btn-soft:hover { background: var(--bg-hover); }
+    .empty-card {
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* BARRA INFERIOR Y TOAST */
+    .statusbar {
+      height: 28px;
+      flex-shrink: 0;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-dim);
+      z-index: 20;
+    }
+    .statusbar b { color: var(--text-muted); font-weight: 600; }
+    .coords { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-left: 10px; flex-shrink: 0; }
+
+    .toast {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--toast-bg);
+      color: var(--toast-text);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 10px;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 960px) {
+      .hide-md { display: none !important; }
+      .left-panel { width: 230px; }
+      .right-panel { width: 250px; }
+    }
+    @media (max-width: 680px) {
+      .hide-sm { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR -->
+  <header class="topbar">
+    <div class="topbar-group">
+      <button id="btn-toggle-left" class="icon-btn" title="Mostrar/ocultar biblioteca de componentes">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+      </button>
+
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="12" y1="3" x2="12" y2="21"/>
+            <line x1="6" y1="18" x2="18" y2="6" stroke-opacity="0.55"/>
+          </svg>
+        </div>
+        <div class="hide-sm">
+          <div class="brand-title">Editor Óptico CAD</div>
+          <div class="brand-sub">GitHub Pages Ready</div>
+        </div>
+      </div>
+
+      <!-- Modos: Seleccionar / Dibujar Haz / Mano -->
+      <div class="seg-control">
+        <button id="btn-mode-select" class="seg-btn active" title="Seleccionar y mover (Esc)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-7 2-3 7-4-18z"/></svg>
+          <span class="hide-md">Seleccionar</span>
+        </button>
+        <button id="btn-mode-beam" class="seg-btn" title="Dibujar Haz óptico (clic origen -> clic destino)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.2"><line x1="3" y1="19" x2="21" y2="5"/><circle cx="4" cy="18" r="2" fill="#ef4444"/><circle cx="20" cy="6" r="2" fill="#ef4444"/></svg>
+          <span>Haz</span>
+        </button>
+        <button id="btn-mode-pan" class="seg-btn" title="Mover vista (también podés arrastrar el fondo o usar Espacio)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          <span class="hide-md">Mano</span>
+        </button>
+      </div>
+
+      <!-- Deshacer / Rehacer -->
+      <button id="btn-undo" class="icon-btn" title="Deshacer (Ctrl+Z)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      </button>
+      <button id="btn-redo" class="icon-btn" title="Rehacer (Ctrl+Y)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+      </button>
+
+      <div class="divider-v hide-sm"></div>
+
+      <!-- Paleta Monocromo / Colores λ -->
+      <div class="seg-control hide-sm">
+        <button id="btn-palette-mono" class="seg-btn active">Monocromo</button>
+        <button id="btn-palette-color" class="seg-btn">Colores λ</button>
+      </div>
+    </div>
+
+    <div class="topbar-group">
+      <!-- Toggle Modo Oscuro / Claro -->
+      <button id="btn-theme-toggle" class="icon-btn" title="Cambiar entre Modo Claro y Modo Oscuro">
+        <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      </button>
+
+      <button id="btn-new-empty" class="btn hide-md" title="Nuevo lienzo vacío">Nuevo vacío</button>
+      <button id="btn-restore-orig" class="btn hide-sm" title="Restaurar el circuito original del boceto">Restaurar original</button>
+
+      <!-- Menú Exportar / Archivo -->
+      <div class="dropdown-wrap">
+        <button id="btn-export-menu" class="btn btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Exportar / Archivo</span>
+        </button>
+
+        <div id="export-dropdown" class="dropdown-menu hidden">
+          <div class="dropdown-sec">Despliegue Web</div>
+          <button id="act-export-html" class="dropdown-item highlight">
+            <span>Descargar index.html</span>
+            <span class="badge">GitHub Pages</span>
+          </button>
+
+          <div class="dropdown-sep"></div>
+          <div class="dropdown-sec">Fondo al exportar SVG / PNG</div>
+          <div class="export-theme-row" id="export-theme-row">
+            <button data-exptheme="light" class="exp-th-btn active">Claro</button>
+            <button data-exptheme="dark" class="exp-th-btn">Oscuro</button>
+            <button data-exptheme="transparent" class="exp-th-btn">Transp.</button>
+          </div>
+
+          <button id="act-export-svg" class="dropdown-item">
+            <span>Descargar SVG vectorial</span>
+            <span class="badge">Capas</span>
+          </button>
+          <button id="act-copy-svg" class="dropdown-item">
+            <span>Copiar SVG al portapapeles</span>
+          </button>
+          <button id="act-export-png" class="dropdown-item">
+            <span>Descargar PNG 3x (alta res.)</span>
+          </button>
+          <button id="act-export-drawio" class="dropdown-item">
+            <span>Descargar .drawio</span>
+            <span class="badge">diagrams.net</span>
+          </button>
+
+          <div class="dropdown-sep"></div>
+          <div class="dropdown-sec">Proyecto Editable</div>
+          <button id="act-save-json" class="dropdown-item"><span>Guardar proyecto (.json)</span></button>
+          <button id="act-load-json" class="dropdown-item"><span>Cargar proyecto (.json)</span></button>
+        </div>
+        <input type="file" id="input-load-json" accept=".json" class="hidden" />
+      </div>
+
+      <button id="btn-toggle-right" class="icon-btn" title="Mostrar/ocultar panel de propiedades">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ZONA PRINCIPAL -->
+  <div class="workspace">
+    <!-- PANEL IZQUIERDO: BIBLIOTECA -->
+    <aside id="left-panel" class="left-panel">
+      <div class="search-box">
+        <div class="search-wrap">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="palette-search" class="search-input" type="text" placeholder="Buscar (lente, PBS, λ/2...)" />
+          <button id="palette-search-clear" class="search-clear hidden">✕</button>
+        </div>
+        <div class="search-hint">Hacé clic para insertar o arrastrá al lienzo</div>
+      </div>
+      <div id="palette-categories" class="palette-list"></div>
+    </aside>
+
+    <!-- LIENZO SVG -->
+    <main id="canvas-container" class="canvas-container">
+      <div id="mode-banner" class="mode-banner hidden">
+        Hacé clic en el origen y luego en el destino del haz (Esc para cancelar)
+      </div>
+
+      <svg id="canvas-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="optical-grid-small" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="0" cy="0" r="0.65" fill="var(--grid-minor)" />
+          </pattern>
+          <pattern id="optical-grid" width="50" height="50" patternUnits="userSpaceOnUse">
+            <rect width="50" height="50" fill="url(#optical-grid-small)" />
+            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="var(--grid-major)" stroke-width="0.9" />
+          </pattern>
+          <filter id="beam-glow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="2.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <rect id="grid-rect" x="-6000" y="-6000" width="14000" height="14000" fill="url(#optical-grid)" pointer-events="none" />
+
+        <g id="layer-zones"></g>
+        <g id="layer-beams"></g>
+        <g id="layer-components"></g>
+        <g id="layer-labels"></g>
+        <g id="layer-overlay"></g>
+      </svg>
+
+      <!-- Controles flotantes -->
+      <div class="floating-controls">
+        <button id="float-grid" class="float-btn active" title="Mostrar/ocultar grilla">Grilla</button>
+        <button id="float-snap" class="float-btn active" title="Snap a grilla 10px">Snap</button>
+        <div class="divider-v"></div>
+        <button id="float-fit" class="float-btn active" title="Encuadrar todo (F)">Encuadrar</button>
+        <button id="float-zoom-out" class="float-sq" title="Alejar">−</button>
+        <span id="zoom-label" class="zoom-readout">100%</span>
+        <button id="float-zoom-in" class="float-sq" title="Acercar">+</button>
+      </div>
+    </main>
+
+    <!-- PANEL DERECHO: PROPIEDADES -->
+    <aside id="right-panel" class="right-panel hidden">
+      <div id="inspector-content" class="insp-wrap"></div>
+    </aside>
+  </div>
+
+  <!-- BARRA DE ESTADO -->
+  <footer class="statusbar">
+    <span>Arrastrá el fondo para mover · Rueda para zoom · <b>R</b> rotar 45° · <b>F</b> encuadrar · <b>Ctrl+D</b> duplicar · <b>Supr</b> eliminar</span>
+    <span id="coords-badge" class="coords">X: 0, Y: 0</span>
+  </footer>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast">Mensaje</div>
+
+  <script>
+    // Captura limpia del documento antes de cualquier modificación del DOM (para descargar index.html)
+    const PRISTINE_INDEX_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+    (function () {
+      'use strict';
+
+      const STORAGE_THEME_KEY = 'optical_cad_theme_v1';
+      const STORAGE_STATE_KEY = 'optical_cad_state_v1';
+
+      // =========================================================================
+      // 1. CATÁLOGO COMPLETO DE COMPONENTES ÓPTICOS (8 CATEGORÍAS A-H)
+      // =========================================================================
+      const CATALOG = [
+        {
+          id: 'cat_mirrors', name: 'A. Espejos y Reflexión', open: true,
+          items: [
+            { type: 'M', name: 'Espejo plano', tag: 'M', def: { angle: -45, width: 44, height: 8, label: 'M', labelDx: 0, labelDy: -30 } },
+            { type: 'FLIP', name: 'Espejo removible / Flip', tag: "M' / FLIP", def: { angle: -45, width: 44, height: 8, label: "M'", labelDx: 0, labelDy: -30 } },
+            { type: 'CM', name: 'Espejo cóncavo / curvo', tag: 'CM', def: { angle: 0, width: 16, height: 48, label: 'CM', labelDx: 0, labelDy: -34 } },
+            { type: 'GALVO', name: 'Espejo Galvo / Escáner', tag: 'GALVO', def: { angle: -45, width: 42, height: 14, label: 'GALVO', labelDx: 0, labelDy: -34 } },
+            { type: 'PRISM90', name: 'Prisma reflector 90°', tag: 'P90', def: { angle: 0, width: 44, height: 44, label: 'P90', labelDx: 0, labelDy: -34 } },
+            { type: 'PRISM60', name: 'Prisma dispersivo 60°', tag: 'P60', def: { angle: 0, width: 48, height: 42, label: 'P60', labelDx: 0, labelDy: -34 } },
+            { type: 'RETRO', name: 'Retrorreflector', tag: 'RR', def: { angle: 0, width: 40, height: 40, label: 'RR', labelDx: 0, labelDy: -32 } },
+            { type: 'GRATING', name: 'Red de difracción', tag: 'G', def: { angle: -45, width: 46, height: 10, label: 'G', labelDx: 0, labelDy: -30 } }
+          ]
+        },
+        {
+          id: 'cat_splitters', name: 'B. Divisores y Filtros', open: true,
+          items: [
+            { type: 'BS', name: 'Beamsplitter plano', tag: 'BS', def: { angle: 45, width: 44, height: 8, label: 'BS', labelDx: 36, labelDy: 0 } },
+            { type: 'CBS', name: 'Cubo Beamsplitter / PBS', tag: 'PBS', def: { angle: 0, width: 46, height: 46, label: 'PBS', labelDx: 0, labelDy: -36 } },
+            { type: 'DM', name: 'Espejo Dicroico', tag: 'DM', def: { angle: 45, width: 44, height: 8, label: 'DM', labelDx: 36, labelDy: 0 } },
+            { type: 'BP', name: 'Filtro Pasabanda', tag: 'BP', def: { angle: 0, width: 12, height: 44, label: 'BP', labelDx: 0, labelDy: -32 } },
+            { type: 'LP', name: 'Filtro Pasa-Largo / Corto', tag: 'LP/SP', def: { angle: 0, width: 12, height: 44, label: 'LP', labelDx: 0, labelDy: -32 } },
+            { type: 'NOTCH', name: 'Filtro Notch', tag: 'NF', def: { angle: 0, width: 12, height: 44, label: 'NF', labelDx: 0, labelDy: -32 } },
+            { type: 'ND', name: 'Filtro Densidad Neutra', tag: 'ND', def: { angle: 0, width: 12, height: 44, label: 'ND', labelDx: 0, labelDy: -32 } }
+          ]
+        },
+        {
+          id: 'cat_lenses', name: 'C. Lentes y Enfoque', open: false,
+          items: [
+            { type: 'LENS_CONV', name: 'Lente convergente', tag: 'L', def: { angle: 0, width: 16, height: 52, label: 'L', labelDx: 0, labelDy: -36, variant: 'arrow' } },
+            { type: 'LENS_DIV', name: 'Lente divergente', tag: 'L-', def: { angle: 0, width: 16, height: 52, label: 'L-', labelDx: 0, labelDy: -36, variant: 'arrow' } },
+            { type: 'DOUBLET', name: 'Doblete acromático', tag: 'AC', def: { angle: 0, width: 18, height: 52, label: 'AC', labelDx: 0, labelDy: -36 } },
+            { type: 'LENS_CYL', name: 'Lente cilíndrica', tag: 'CL', def: { angle: 0, width: 16, height: 52, label: 'CL', labelDx: 0, labelDy: -36 } },
+            { type: 'OBJ', name: 'Objetivo de microscopio', tag: 'OBJ', def: { angle: 0, width: 44, height: 38, label: 'OBJ', labelDx: 0, labelDy: -32 } },
+            { type: 'BEAM_EXP', name: 'Expansor de haz', tag: 'BE', def: { angle: 0, width: 64, height: 44, label: 'BE', labelDx: 0, labelDy: -34 } }
+          ]
+        },
+        {
+          id: 'cat_pol', name: 'D. Polarización y Modulación', open: false,
+          items: [
+            { type: 'HWP', name: 'Lámina λ/2', tag: 'λ/2', def: { angle: 0, width: 12, height: 44, label: 'λ/2', labelDx: 0, labelDy: -32 } },
+            { type: 'QWP', name: 'Lámina λ/4', tag: 'λ/4', def: { angle: 0, width: 12, height: 44, label: 'λ/4', labelDx: 0, labelDy: -32 } },
+            { type: 'POL', name: 'Polarizador lineal', tag: 'POL', def: { angle: 0, width: 14, height: 44, label: 'POL', labelDx: 0, labelDy: -32 } },
+            { type: 'OI', name: 'Aislador de Faraday', tag: 'OI', def: { angle: 0, width: 44, height: 32, label: 'OI', labelDx: 0, labelDy: -28 } },
+            { type: 'MOD', name: 'Modulador AOM / EOM', tag: 'AOM', def: { angle: 0, width: 48, height: 30, label: 'AOM', labelDx: 0, labelDy: -28 } },
+            { type: 'SLM', name: 'Modulador Espacial SLM', tag: 'SLM', def: { angle: 0, width: 22, height: 50, label: 'SLM', labelDx: 0, labelDy: -36 } },
+            { type: 'CHOPPER', name: 'Chopper óptico', tag: 'CHOP', def: { angle: 0, width: 40, height: 40, label: 'CHOP', labelDx: 0, labelDy: -32 } },
+            { type: 'SHUTTER', name: 'Obturador / Shutter', tag: 'SH', def: { angle: 0, width: 20, height: 44, label: 'SH', labelDx: 0, labelDy: -32 } }
+          ]
+        },
+        {
+          id: 'cat_sources', name: 'E. Fuentes y Fibras', open: false,
+          items: [
+            { type: 'LASER', name: 'Láser', tag: 'LASER', def: { angle: 0, width: 64, height: 32, label: 'Láser', labelDx: 0, labelDy: -28 } },
+            { type: 'LAMP', name: 'LED / Lámpara', tag: 'LED', def: { angle: 0, width: 40, height: 40, label: 'LED', labelDx: 0, labelDy: -32 } },
+            { type: 'FIB', name: 'Acoplador de fibra', tag: 'FIB', def: { angle: 0, width: 34, height: 22, label: 'FIB', labelDx: 0, labelDy: -24 } },
+            { type: 'FIBER_PATH', name: 'Fibra óptica flexible', tag: 'FIBRA', special: 'fiber' }
+          ]
+        },
+        {
+          id: 'cat_apertures', name: 'F. Aperturas y Mecánica', open: false,
+          items: [
+            { type: 'IRIS', name: 'Iris / Diafragma', tag: 'IRIS', def: { angle: 0, width: 12, height: 44, label: 'Iris', labelDx: 0, labelDy: -32 } },
+            { type: 'PINHOLE', name: 'Pinhole / Estenopo', tag: 'PH', def: { angle: 0, width: 10, height: 44, label: 'PH', labelDx: 0, labelDy: -32 } },
+            { type: 'SLIT', name: 'Rendija / Slit', tag: 'SLIT', def: { angle: 0, width: 12, height: 38, label: '', labelDx: 0, labelDy: -28 } },
+            { type: 'SAMPLE', name: 'Muestra / Portamuestras', tag: 'Muestra', def: { angle: 0, width: 14, height: 50, label: 'Muestra', labelDx: 0, labelDy: -36 } },
+            { type: 'CUVETTE', name: 'Cubeta óptica', tag: 'CUB', def: { angle: 0, width: 36, height: 36, label: 'Cubeta', labelDx: 0, labelDy: -30 } },
+            { type: 'CUBO', name: 'Cubo móvil / Stage', tag: 'CUBO', def: { angle: 0, width: 56, height: 56, label: 'CUBO', labelDx: 0, labelDy: 48 } },
+            { type: 'DUMP', name: 'Beam Dump / Trampa', tag: 'BD', def: { angle: 0, width: 34, height: 34, label: 'BD', labelDx: 0, labelDy: -28 } }
+          ]
+        },
+        {
+          id: 'cat_detectors', name: 'G. Detectores', open: false,
+          items: [
+            { type: 'PD', name: 'Fotodiodo', tag: 'PD', def: { angle: 0, width: 42, height: 48, label: 'PD', labelDx: 0, labelDy: -36 } },
+            { type: 'CAM', name: 'Cámara CCD / CMOS', tag: 'CAM', def: { angle: 0, width: 48, height: 54, label: 'CAM', labelDx: 48, labelDy: 0 } },
+            { type: 'ESP', name: 'Espectrómetro', tag: 'ESP', def: { angle: 0, width: 50, height: 54, label: 'ESP', labelDx: 48, labelDy: 0 } },
+            { type: 'APD', name: 'APD / SPAD / PMT', tag: 'APD', def: { angle: 0, width: 46, height: 40, label: 'APD', labelDx: 0, labelDy: -32 } },
+            { type: 'PM', name: 'Medidor de potencia', tag: 'PM', def: { angle: 0, width: 42, height: 42, label: 'PM', labelDx: 0, labelDy: -32 } },
+            { type: 'WFS', name: 'Sensor frente de onda', tag: 'WFS', def: { angle: 0, width: 42, height: 48, label: 'WFS', labelDx: 0, labelDy: -36 } }
+          ]
+        },
+        {
+          id: 'cat_org', name: 'H. Haces y Organización', open: true,
+          items: [
+            { type: 'BEAM', name: 'Dibujar Haz óptico', tag: 'HAZ', special: 'beam' },
+            { type: 'GROUP_BOX', name: 'Zona de agrupación', tag: 'ZONA', special: 'zone' },
+            { type: 'TEXT', name: 'Etiqueta de texto libre', tag: 'TEXTO', def: { angle: 0, width: 70, height: 22, label: 'Anotación', labelDx: 0, labelDy: 0 } }
+          ]
+        }
+      ];
+
+      // Presets de longitud de onda
+      const WAVELENGTH_PRESETS = [
+        { name: 'Auto', hex: 'auto' },
+        { name: '405 nm', hex: '#8b5cf6' },
+        { name: '488 nm', hex: '#06b6d4' },
+        { name: '532 nm', hex: '#22c55e' },
+        { name: '594 nm', hex: '#f59e0b' },
+        { name: '637 nm', hex: '#ef4444' },
+        { name: '785 nm', hex: '#b91c1c' },
+        { name: '808 nm', hex: '#e11d48' },
+        { name: '980 nm', hex: '#be123c' },
+        { name: '1064 nm', hex: '#a855f7' }
+      ];
+
+      const WAVELENGTH_PALETTE = {
+        main: '#38bdf8',
+        laser: '#22c55e',
+        nir808: '#e11d48',
+        pd637: '#ef4444',
+        pd532: '#f59e0b',
+        detect: '#3b82f6',
+        flip: '#a855f7'
+      };
+
+      // =========================================================================
+      // 2. CIRCUITO ORIGINAL PRE-CARGADO (FIEL AL BOCETO A MANO)
+      // =========================================================================
+      function getInitialState() {
+        return {
+          paletteMode: 'mono',
+          zones: [],
+          components: [
+            // Columna principal izquierda (x=340)
+            { id: 'c_cubo', type: 'CUBO', x: 340, y: 700, angle: 0, width: 56, height: 56, scale: 1, label: 'CUBO', labelDx: 0, labelDy: 48, showLabel: true },
+            { id: 'c_dm808', type: 'DM', x: 340, y: 520, angle: 45, width: 44, height: 8, scale: 1, label: 'DM 808', labelDx: 52, labelDy: -8, showLabel: true },
+            { id: 'c_bs8020', type: 'BS', x: 340, y: 420, angle: 45, width: 44, height: 8, scale: 1, label: 'BS 80/20', labelDx: 56, labelDy: 6, showLabel: true },
+            { id: 'c_flip', type: 'FLIP', x: 340, y: 340, angle: -45, width: 44, height: 8, scale: 1, label: 'FLIP', labelDx: -46, labelDy: 0, showLabel: true },
+            { id: 'c_bs', type: 'BS', x: 340, y: 220, angle: 45, width: 44, height: 8, scale: 1, label: 'BS', labelDx: 36, labelDy: 0, showLabel: true },
+
+            // Rama superior izquierda desde BS (y=220)
+            { id: 'c_dm', type: 'DM', x: 240, y: 220, angle: 45, width: 44, height: 8, scale: 1, label: 'DM', labelDx: 0, labelDy: 34, showLabel: true },
+            { id: 'c_pd637', type: 'PD', x: 240, y: 120, angle: 0, width: 38, height: 48, scale: 1, label: 'PD 637', labelDx: 0, labelDy: -38, showLabel: true },
+            { id: 'c_pd532', type: 'PD', x: 130, y: 220, angle: 0, width: 52, height: 34, scale: 1, label: 'PD 532/594', labelDx: 0, labelDy: -34, showLabel: true },
+
+            // Entrada láseres (y=420)
+            { id: 'c_m_laser', type: 'M', x: 110, y: 420, angle: -45, width: 32, height: 6, scale: 1, label: 'láseres', labelDx: 52, labelDy: -16, showLabel: true },
+
+            // Rama 808 nm izquierda (y=520)
+            { id: 'c_fib', type: 'FIB', x: 100, y: 520, angle: 0, width: 34, height: 22, scale: 1, label: 'FIB', labelDx: 0, labelDy: -24, showLabel: true },
+            { id: 'c_bs808', type: 'BS', x: 200, y: 520, angle: -45, width: 44, height: 8, scale: 1, label: 'BS 808', labelDx: 32, labelDy: -32, showLabel: true },
+            { id: 'c_pd808', type: 'PD', x: 200, y: 640, angle: 0, width: 40, height: 50, scale: 1, label: 'PD 808', labelDx: 0, labelDy: 42, showLabel: true },
+
+            // Riel inferior horizontal desde CUBO (y=700)
+            { id: 'c_mp_b1', type: 'FLIP', x: 520, y: 700, angle: -45, width: 44, height: 8, scale: 1, label: "M'", labelDx: 0, labelDy: 38, showLabel: true },
+            { id: 'c_mp_b2', type: 'FLIP', x: 640, y: 700, angle: -45, width: 44, height: 8, scale: 1, label: "M'", labelDx: 0, labelDy: 38, showLabel: true },
+            { id: 'c_m_b3', type: 'M', x: 760, y: 700, angle: -45, width: 44, height: 8, scale: 1, label: 'M', labelDx: 0, labelDy: 38, showLabel: true },
+
+            // Rama WF (x=520 -> y=110)
+            { id: 'c_mp_c1', type: 'FLIP', x: 520, y: 340, angle: -45, width: 44, height: 8, scale: 1, label: "M'", labelDx: -24, labelDy: -22, showLabel: true },
+            { id: 'c_m_wf', type: 'M', x: 520, y: 110, angle: -45, width: 44, height: 8, scale: 1, label: 'M', labelDx: 0, labelDy: -34, showLabel: true },
+            { id: 'c_lens_wf', type: 'LENS_CONV', x: 820, y: 110, angle: 0, width: 16, height: 52, scale: 1, variant: 'arrow', label: '', labelDx: 0, labelDy: -36, showLabel: false },
+            { id: 'c_wf', type: 'CAM', x: 915, y: 110, angle: 0, width: 48, height: 54, scale: 1, label: 'WF', labelDx: 48, labelDy: 0, showLabel: true },
+
+            // Rama desde FLIP (y=340 -> y=270)
+            { id: 'c_m_flip1', type: 'M', x: 585, y: 340, angle: -45, width: 44, height: 8, scale: 1, label: 'M', labelDx: 22, labelDy: 26, showLabel: true },
+            { id: 'c_m_flip2', type: 'M', x: 585, y: 270, angle: -45, width: 44, height: 8, scale: 1, label: 'M', labelDx: -22, labelDy: -24, showLabel: true },
+
+            // Rama CAN (x=640 -> y=195)
+            { id: 'c_m_can', type: 'M', x: 640, y: 195, angle: -45, width: 44, height: 8, scale: 1, label: 'M', labelDx: 24, labelDy: -22, showLabel: true },
+            { id: 'c_can', type: 'CAM', x: 915, y: 195, angle: 0, width: 48, height: 54, scale: 1, label: 'CAN', labelDx: 50, labelDy: 0, showLabel: true },
+
+            // Rama ESP (x=760 -> y=270)
+            { id: 'c_mp_esp', type: 'FLIP', x: 760, y: 270, angle: -45, width: 44, height: 8, scale: 1, label: "M'", labelDx: 0, labelDy: -34, showLabel: true },
+            { id: 'c_lens_esp', type: 'LENS_CONV', x: 820, y: 270, angle: 0, width: 16, height: 52, scale: 1, variant: 'arrow', label: '', labelDx: 0, labelDy: -36, showLabel: false },
+            { id: 'c_slit_esp', type: 'SLIT', x: 875, y: 270, angle: 0, width: 12, height: 38, scale: 1, label: '', labelDx: 0, labelDy: -28, showLabel: false },
+            { id: 'c_esp', type: 'ESP', x: 915, y: 270, angle: 0, width: 50, height: 54, scale: 1, label: 'ESP', labelDx: 50, labelDy: 0, showLabel: true }
+          ],
+          beams: [
+            { id: 'b_1', x1: 340, y1: 672, x2: 340, y2: 520, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'main' },
+            { id: 'b_2', x1: 340, y1: 520, x2: 340, y2: 420, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'main' },
+            { id: 'b_3', x1: 340, y1: 420, x2: 340, y2: 340, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'main' },
+            { id: 'b_4', x1: 340, y1: 340, x2: 340, y2: 220, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'main' },
+            { id: 'b_5', x1: 340, y1: 220, x2: 240, y2: 220, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'pd532' },
+            { id: 'b_6', x1: 240, y1: 220, x2: 156, y2: 220, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'pd532' },
+            { id: 'b_7', x1: 240, y1: 220, x2: 240, y2: 144, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'pd637' },
+            { id: 'b_8', x1: 110, y1: 420, x2: 340, y2: 420, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'laser' },
+            { id: 'b_9', x1: 117, y1: 520, x2: 200, y2: 520, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'nir808' },
+            { id: 'b_10', x1: 200, y1: 520, x2: 340, y2: 520, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'nir808' },
+            { id: 'b_11', x1: 200, y1: 520, x2: 200, y2: 615, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'nir808' },
+            { id: 'b_12', x1: 368, y1: 700, x2: 520, y2: 700, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_13', x1: 520, y1: 700, x2: 640, y2: 700, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_14', x1: 640, y1: 700, x2: 760, y2: 700, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_15', x1: 520, y1: 700, x2: 520, y2: 340, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_16', x1: 520, y1: 340, x2: 520, y2: 110, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_17', x1: 520, y1: 110, x2: 891, y2: 110, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_18', x1: 640, y1: 700, x2: 640, y2: 195, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_19', x1: 640, y1: 195, x2: 891, y2: 195, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_20', x1: 760, y1: 700, x2: 760, y2: 270, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_21', x1: 760, y1: 270, x2: 890, y2: 270, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect' },
+            { id: 'b_22', x1: 340, y1: 340, x2: 520, y2: 340, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'flip' },
+            { id: 'b_23', x1: 520, y1: 340, x2: 585, y2: 340, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'flip' },
+            { id: 'b_24', x1: 585, y1: 340, x2: 585, y2: 270, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'flip' },
+            { id: 'b_25', x1: 585, y1: 270, x2: 760, y2: 270, color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'flip' }
+          ]
+        };
+      }
+
+      // =========================================================================
+      // 3. ESTADO, TEMA (DARK/LIGHT) Y PERSISTENCIA EN LOCALSTORAGE
+      // =========================================================================
+      function loadSavedState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_STATE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.components) && Array.isArray(parsed.beams)) {
+              return { paletteMode: parsed.paletteMode || 'mono', zones: parsed.zones || [], components: parsed.components, beams: parsed.beams };
+            }
+          }
+        } catch (_) {}
+        return getInitialState();
+      }
+
+      let state = loadSavedState();
+      let currentTheme = 'light';
+      let exportTheme = 'light'; // 'light' | 'dark' | 'transparent'
+      let historyStack = [];
+      let historyIndex = -1;
+
+      let activeMode = 'select'; // 'select' | 'beam' | 'pan'
+      let spacePressed = false;
+      let selected = null;
+      let snapEnabled = true;
+      let showGrid = true;
+
+      let cam = { x: 0, y: 0, w: 1100, h: 800 };
+      let baseFitW = 1100;
+      let dragState = null;
+      let drawingBeam = null;
+
+      // DOM refs
+      const svg = document.getElementById('canvas-svg');
+      const canvasContainer = document.getElementById('canvas-container');
+      const layerZones = document.getElementById('layer-zones');
+      const layerBeams = document.getElementById('layer-beams');
+      const layerComponents = document.getElementById('layer-components');
+      const layerLabels = document.getElementById('layer-labels');
+      const layerOverlay = document.getElementById('layer-overlay');
+      const gridRect = document.getElementById('grid-rect');
+      const leftPanel = document.getElementById('left-panel');
+      const rightPanel = document.getElementById('right-panel');
+      const inspectorContent = document.getElementById('inspector-content');
+      const modeBanner = document.getElementById('mode-banner');
+      const coordsBadge = document.getElementById('coords-badge');
+      const zoomLabel = document.getElementById('zoom-label');
+      const toastEl = document.getElementById('toast');
+      const iconMoon = document.getElementById('icon-moon');
+      const iconSun = document.getElementById('icon-sun');
+
+      function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
+      function uid(p) { return p + '_' + Math.random().toString(36).slice(2, 8); }
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      // Guardado automático con debounce en localStorage
+      let saveTimer = null;
+      function scheduleAutoSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          try { localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(state)); } catch (_) {}
+        }, 350);
+      }
+
+      // Tema Claro / Oscuro
+      function applyTheme(theme, persist = true) {
+        currentTheme = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', currentTheme);
+        iconMoon.classList.toggle('hidden', currentTheme === 'dark');
+        iconSun.classList.toggle('hidden', currentTheme === 'light');
+        if (persist) {
+          try { localStorage.setItem(STORAGE_THEME_KEY, currentTheme); } catch (_) {}
+        }
+        render();
+      }
+
+      function initTheme() {
+        let saved = null;
+        try { saved = localStorage.getItem(STORAGE_THEME_KEY); } catch (_) {}
+        if (saved === 'dark' || saved === 'light') {
+          applyTheme(saved, false);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          applyTheme('dark', false);
+        } else {
+          applyTheme('light', false);
+        }
+      }
+
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        applyTheme(currentTheme === 'dark' ? 'light' : 'dark', true);
+      });
+
+      function pushHistory() {
+        historyStack = historyStack.slice(0, historyIndex + 1);
+        historyStack.push(deepClone(state));
+        if (historyStack.length > 60) historyStack.shift();
+        historyIndex = historyStack.length - 1;
+        updateHistoryButtons();
+        scheduleAutoSave();
+      }
+      function undo() {
+        if (historyIndex > 0) {
+          historyIndex--;
+          state = deepClone(historyStack[historyIndex]);
+          selected = null;
+          render();
+          updateHistoryButtons();
+          scheduleAutoSave();
+        }
+      }
+      function redo() {
+        if (historyIndex < historyStack.length - 1) {
+          historyIndex++;
+          state = deepClone(historyStack[historyIndex]);
+          selected = null;
+          render();
+          updateHistoryButtons();
+          scheduleAutoSave();
+        }
+      }
+      function updateHistoryButtons() {
+        document.getElementById('btn-undo').disabled = historyIndex <= 0;
+        document.getElementById('btn-redo').disabled = historyIndex >= historyStack.length - 1;
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // =========================================================================
+      // 4. CÁMARA (AUTO-FIT, PAN, ZOOM)
+      // =========================================================================
+      function getCircuitBounds(padding = 65) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const z of state.zones) {
+          minX = Math.min(minX, z.x); maxX = Math.max(maxX, z.x + z.w);
+          minY = Math.min(minY, z.y); maxY = Math.max(maxY, z.y + z.h);
+        }
+        for (const c of state.components) {
+          const s = c.scale || 1;
+          const hw = ((c.width || 44) * s) / 2;
+          const hh = ((c.height || 44) * s) / 2;
+          minX = Math.min(minX, c.x - hw); maxX = Math.max(maxX, c.x + hw);
+          minY = Math.min(minY, c.y - hh); maxY = Math.max(maxY, c.y + hh);
+          if (c.label && c.showLabel !== false) {
+            const lx = c.x + (c.labelDx || 0), ly = c.y + (c.labelDy || 0);
+            const estW = Math.max(24, c.label.length * 8.2);
+            minX = Math.min(minX, lx - estW / 2); maxX = Math.max(maxX, lx + estW / 2);
+            minY = Math.min(minY, ly - 14); maxY = Math.max(maxY, ly + 14);
+          }
+        }
+        for (const b of state.beams) {
+          minX = Math.min(minX, b.x1, b.x2); maxX = Math.max(maxX, b.x1, b.x2);
+          minY = Math.min(minY, b.y1, b.y2); maxY = Math.max(maxY, b.y1, b.y2);
+          if (b.cx !== undefined) {
+            minX = Math.min(minX, b.cx); maxX = Math.max(maxX, b.cx);
+            minY = Math.min(minY, b.cy); maxY = Math.max(maxY, b.cy);
+          }
+        }
+        if (!isFinite(minX)) return { x: 0, y: 0, w: 1000, h: 760 };
+        return {
+          x: Math.floor(minX - padding),
+          y: Math.floor(minY - padding),
+          w: Math.ceil((maxX - minX) + padding * 2),
+          h: Math.ceil((maxY - minY) + padding * 2)
+        };
+      }
+
+      function applyCamera() {
+        svg.setAttribute('viewBox', `${cam.x} ${cam.y} ${cam.w} ${cam.h}`);
+        zoomLabel.textContent = Math.round((baseFitW / cam.w) * 100) + '%';
+      }
+
+      function fitToView() {
+        const rect = canvasContainer.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        const b = getCircuitBounds(65);
+        const cAsp = rect.width / rect.height;
+        const bAsp = b.w / b.h;
+        let vw, vh;
+        if (bAsp > cAsp) { vw = b.w; vh = b.w / cAsp; }
+        else { vh = b.h; vw = b.h * cAsp; }
+        cam.w = vw; cam.h = vh;
+        cam.x = b.x + (b.w - vw) / 2;
+        cam.y = b.y + (b.h - vh) / 2;
+        baseFitW = vw;
+        applyCamera();
+      }
+
+      function zoomAt(factor, clientX, clientY) {
+        const rect = canvasContainer.getBoundingClientRect();
+        const rx = (clientX - rect.left) / rect.width;
+        const ry = (clientY - rect.top) / rect.height;
+        const newW = Math.min(baseFitW * 4.5, Math.max(baseFitW * 0.18, cam.w * factor));
+        const actualF = newW / cam.w;
+        const newH = cam.h * actualF;
+        cam.x += (cam.w - newW) * rx;
+        cam.y += (cam.h - newH) * ry;
+        cam.w = newW; cam.h = newH;
+        applyCamera();
+      }
+
+      function zoomCenter(factor) {
+        const r = canvasContainer.getBoundingClientRect();
+        zoomAt(factor, r.left + r.width / 2, r.top + r.height / 2);
+      }
+
+      function getWorldPoint(evt) {
+        const r = svg.getBoundingClientRect();
+        return {
+          x: cam.x + ((evt.clientX - r.left) / r.width) * cam.w,
+          y: cam.y + ((evt.clientY - r.top) / r.height) * cam.h
+        };
+      }
+
+      function getViewCenter() {
+        return { x: snapVal(cam.x + cam.w / 2), y: snapVal(cam.y + cam.h / 2) };
+      }
+
+      function snapVal(v) { return snapEnabled ? Math.round(v / 10) * 10 : Math.round(v); }
+
+      function snapPointToComponentsOrGrid(pt) {
+        for (const c of state.components) {
+          if (c.type === 'TEXT') continue;
+          if (Math.hypot(pt.x - c.x, pt.y - c.y) < 16) return { x: c.x, y: c.y };
+        }
+        return { x: snapVal(pt.x), y: snapVal(pt.y) };
+      }
+
+      // =========================================================================
+      // 5. MOTOR DE SÍMBOLOS SVG ADAPTATIVOS (CLARO / OSCURO)
+      // =========================================================================
+      function elSvg(tag, attrs = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+      }
+
+      function getThemeColors(themeName) {
+        const isDark = themeName === 'dark';
+        return {
+          isDark,
+          ink: isDark ? '#f1f5f9' : '#111827',
+          inkSoft: isDark ? '#94a3b8' : '#64748b',
+          fillBox: isDark ? '#1e293b' : '#f1f5f9',
+          fillGlass: isDark ? '#0c4a6e' : '#e0f2fe',
+          fillGlassMono: isDark ? '#1e293b' : '#e2e8f0',
+          flipStroke: isDark ? '#38bdf8' : '#1d4ed8',
+          beamMono: isDark ? '#e2e8f0' : '#1e293b',
+          accent: isDark ? '#38bdf8' : '#2563eb'
+        };
+      }
+
+      function resolveBeamColor(b, themeName) {
+        const tc = getThemeColors(themeName);
+        if (b.isFiber) return b.color && b.color !== 'auto' ? b.color : '#f59e0b';
+        if (b.color && b.color !== 'auto') return b.color;
+        if (state.paletteMode === 'color') return WAVELENGTH_PALETTE[b.group] || '#38bdf8';
+        return tc.beamMono;
+      }
+
+      function buildSymbolGeometry(c, isColorMode, themeName) {
+        const g = elSvg('g');
+        const tc = getThemeColors(themeName);
+        const ink = tc.ink;
+        const soft = tc.inkSoft;
+        const w = c.width || 44;
+        const h = c.height || 44;
+        const hw = w / 2, hh = h / 2;
+        const t = c.type;
+
+        if (t === 'M') {
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw, y2: 0, stroke: ink, 'stroke-width': 3.4, 'stroke-linecap': 'round' }));
+          for (let x = -hw + 4; x <= hw - 4; x += 6.5) {
+            g.appendChild(elSvg('line', { x1: x, y1: 1.5, x2: x - 3.5, y2: 6, stroke: soft, 'stroke-width': 1 }));
+          }
+        } else if (t === 'FLIP') {
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw, y2: 0, stroke: tc.flipStroke, 'stroke-width': 3, 'stroke-dasharray': '6 3', 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw - 4, y2: 10, stroke: soft, 'stroke-width': 1.3, 'stroke-dasharray': '3 2' }));
+          g.appendChild(elSvg('circle', { cx: -hw, cy: 0, r: 2.8, fill: tc.fillBox, stroke: tc.flipStroke, 'stroke-width': 1.6 }));
+        } else if (t === 'CM') {
+          g.appendChild(elSvg('path', { d: `M 4 ${-hh} Q -8 0 4 ${hh}`, fill: 'none', stroke: ink, 'stroke-width': 3, 'stroke-linecap': 'round' }));
+          for (let y = -hh + 6; y <= hh - 6; y += 8) {
+            g.appendChild(elSvg('line', { x1: 3, y1: y, x2: 8, y2: y + 3, stroke: soft, 'stroke-width': 1 }));
+          }
+        } else if (t === 'GALVO') {
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw, y2: 0, stroke: ink, 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 4, fill: tc.fillBox, stroke: tc.accent, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('path', { d: `M ${hw - 6} -9 A 14 14 0 0 1 ${hw - 2} 9`, fill: 'none', stroke: tc.accent, 'stroke-width': 1.3 }));
+        } else if (t === 'PRISM90') {
+          g.appendChild(elSvg('polygon', { points: `${-hw},${-hh} ${hw},${hh} ${-hw},${hh}`, fill: isColorMode ? tc.fillGlass : tc.fillBox, 'fill-opacity': 0.85, stroke: ink, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
+        } else if (t === 'PRISM60') {
+          g.appendChild(elSvg('polygon', { points: `0,${-hh} ${hw},${hh} ${-hw},${hh}`, fill: isColorMode ? tc.fillGlass : tc.fillBox, 'fill-opacity': 0.85, stroke: ink, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
+        } else if (t === 'RETRO') {
+          g.appendChild(elSvg('polyline', { points: `${-hw},${-hh} ${hw},0 ${-hw},${hh}`, fill: 'none', stroke: ink, 'stroke-width': 3, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: -hh, x2: -hw, y2: hh, stroke: soft, 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+        } else if (t === 'GRATING') {
+          g.appendChild(elSvg('rect', { x: -hw, y: 0, width: w, height: 6, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.5 }));
+          let d = `M ${-hw} 0`;
+          for (let x = -hw; x < hw; x += 6) d += ` L ${x + 3} -4 L ${x + 6} 0`;
+          g.appendChild(elSvg('path', { d, fill: 'none', stroke: ink, 'stroke-width': 1.5 }));
+        } else if (t === 'BS') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -4, width: w, height: 8, rx: 1, fill: isColorMode ? tc.fillGlass : tc.fillGlassMono, 'fill-opacity': 0.72, stroke: isColorMode ? '#0284c7' : soft, 'stroke-width': 1.2 }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw, y2: 0, stroke: isColorMode ? '#38bdf8' : ink, 'stroke-width': 1.4 }));
+        } else if (t === 'CBS') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 1.5, fill: isColorMode ? tc.fillGlass : tc.fillBox, 'fill-opacity': 0.85, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: -hh, x2: hw, y2: hh, stroke: ink, 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
+        } else if (t === 'DM') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -4, width: w, height: 8, rx: 1, fill: isColorMode ? (tc.isDark ? '#115e59' : '#99f6e4') : tc.fillGlassMono, 'fill-opacity': 0.75, stroke: isColorMode ? '#14b8a6' : ink, 'stroke-width': 1.3 }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: 0, x2: hw, y2: 0, stroke: isColorMode ? '#2dd4bf' : ink, 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
+        } else if (t === 'BP' || t === 'LP' || t === 'NOTCH' || t === 'ND') {
+          const fills = {
+            BP: isColorMode ? (tc.isDark ? '#14532d' : '#bbf7d0') : tc.fillBox,
+            LP: isColorMode ? (tc.isDark ? '#7c2d12' : '#fed7aa') : tc.fillBox,
+            NOTCH: isColorMode ? (tc.isDark ? '#7f1d1d' : '#fecaca') : tc.fillBox,
+            ND: tc.isDark ? '#334155' : '#cbd5e1'
+          };
+          g.appendChild(elSvg('rect', { x: -5, y: -hh, width: 10, height: h, rx: 1, fill: fills[t], stroke: ink, 'stroke-width': 1.5 }));
+          if (t === 'BP') g.appendChild(elSvg('path', { d: 'M -3 6 L 0 -6 L 3 6', fill: 'none', stroke: ink, 'stroke-width': 1.2 }));
+          if (t === 'LP') g.appendChild(elSvg('path', { d: 'M -3 6 L 0 -4 L 3 -4', fill: 'none', stroke: ink, 'stroke-width': 1.2 }));
+          if (t === 'NOTCH') g.appendChild(elSvg('path', { d: 'M -3 -5 L 0 5 L 3 -5', fill: 'none', stroke: ink, 'stroke-width': 1.2 }));
+          if (t === 'ND') {
+            [-10, 0, 10].forEach((yy) => g.appendChild(elSvg('line', { x1: -4, y1: yy, x2: 4, y2: yy, stroke: soft, 'stroke-width': 1 })));
+          }
+        } else if (t === 'LENS_CONV') {
+          if (c.variant === 'profile') {
+            g.appendChild(elSvg('path', { d: `M 0 ${-hh} Q 10 0 0 ${hh} Q -10 0 0 ${-hh} Z`, fill: isColorMode ? tc.fillGlass : tc.fillBox, 'fill-opacity': 0.8, stroke: ink, 'stroke-width': 1.8 }));
+          } else {
+            g.appendChild(elSvg('line', { x1: 0, y1: -hh, x2: 0, y2: hh, stroke: ink, 'stroke-width': 2 }));
+            g.appendChild(elSvg('polyline', { points: `-6,${-hh + 7} 0,${-hh} 6,${-hh + 7}`, fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+            g.appendChild(elSvg('polyline', { points: `-6,${hh - 7} 0,${hh} 6,${hh - 7}`, fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+          }
+        } else if (t === 'LENS_DIV') {
+          if (c.variant === 'profile') {
+            g.appendChild(elSvg('path', { d: `M -7 ${-hh} L 7 ${-hh} Q 1 0 7 ${hh} L -7 ${hh} Q -1 0 -7 ${-hh} Z`, fill: isColorMode ? tc.fillGlass : tc.fillBox, 'fill-opacity': 0.8, stroke: ink, 'stroke-width': 1.8 }));
+          } else {
+            g.appendChild(elSvg('line', { x1: 0, y1: -hh, x2: 0, y2: hh, stroke: ink, 'stroke-width': 2 }));
+            g.appendChild(elSvg('polyline', { points: `-6,${-hh} 0,${-hh + 7} 6,${-hh}`, fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+            g.appendChild(elSvg('polyline', { points: `-6,${hh} 0,${hh - 7} 6,${hh}`, fill: 'none', stroke: ink, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+          }
+        } else if (t === 'DOUBLET') {
+          g.appendChild(elSvg('path', { d: `M -4 ${-hh} Q 8 0 -4 ${hh} Q -11 0 -4 ${-hh} Z`, fill: isColorMode ? tc.fillGlass : tc.fillGlassMono, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('path', { d: `M -4 ${-hh} L 6 ${-hh} L 6 ${hh} L -4 ${hh} Q 5 0 -4 ${-hh} Z`, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.6 }));
+        } else if (t === 'LENS_CYL') {
+          g.appendChild(elSvg('path', { d: `M -5 ${-hh} L -5 ${hh} Q 9 0 -5 ${-hh} Z`, fill: isColorMode ? tc.fillGlass : tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('line', { x1: -2, y1: -6, x2: 2, y2: -6, stroke: ink, 'stroke-width': 1.2 }));
+          g.appendChild(elSvg('line', { x1: -2, y1: 6, x2: 2, y2: 6, stroke: ink, 'stroke-width': 1.2 }));
+        } else if (t === 'OBJ') {
+          g.appendChild(elSvg('polygon', { points: `${-hw},${-hh} ${hw - 12},${-hh} ${hw},${-10} ${hw},10 ${hw - 12},${hh} ${-hw},${hh}`, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }));
+          g.appendChild(elSvg('line', { x1: -hw + 8, y1: -hh, x2: -hw + 8, y2: hh, stroke: soft, 'stroke-width': 1.2 }));
+          g.appendChild(elSvg('line', { x1: hw - 12, y1: -hh, x2: hw - 12, y2: hh, stroke: soft, 'stroke-width': 1.2 }));
+        } else if (t === 'BEAM_EXP') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('line', { x1: -hw + 12, y1: -hh + 8, x2: -hw + 12, y2: hh - 8, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('line', { x1: hw - 12, y1: -hh + 4, x2: hw - 12, y2: hh - 4, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('line', { x1: -hw + 12, y1: -8, x2: hw - 12, y2: -14, stroke: soft, 'stroke-width': 1, 'stroke-dasharray': '3 2' }));
+          g.appendChild(elSvg('line', { x1: -hw + 12, y1: 8, x2: hw - 12, y2: 14, stroke: soft, 'stroke-width': 1, 'stroke-dasharray': '3 2' }));
+        } else if (t === 'HWP' || t === 'QWP') {
+          g.appendChild(elSvg('rect', { x: -5, y: -hh, width: 10, height: h, rx: 1, fill: isColorMode ? (tc.isDark ? '#713f12' : '#fef08a') : tc.fillBox, stroke: ink, 'stroke-width': 1.5 }));
+          g.appendChild(elSvg('line', { x1: 0, y1: -hh + 4, x2: 0, y2: hh - 4, stroke: ink, 'stroke-width': 1, 'stroke-dasharray': t === 'HWP' ? 'none' : '3 2' }));
+        } else if (t === 'POL') {
+          g.appendChild(elSvg('rect', { x: -6, y: -hh, width: 12, height: h, rx: 1, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.5 }));
+          for (let y = -hh + 6; y <= hh - 6; y += 6) g.appendChild(elSvg('line', { x1: -4, y1: y, x2: 4, y2: y, stroke: ink, 'stroke-width': 1.1 }));
+        } else if (t === 'OI') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('line', { x1: -12, y1: 0, x2: 12, y2: 0, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('polyline', { points: '6,-5 12,0 6,5', fill: 'none', stroke: ink, 'stroke-width': 1.8 }));
+        } else if (t === 'MOD') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 2, fill: isColorMode ? (tc.isDark ? '#4c1d95' : '#ede9fe') : tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('path', { d: 'M -14 0 Q -10 -7 -6 0 T 2 0 T 10 0 T 14 0', fill: 'none', stroke: ink, 'stroke-width': 1.4 }));
+        } else if (t === 'SLM') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 2, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('line', { x1: -hw + 5, y1: -hh, x2: -hw + 5, y2: hh, stroke: ink, 'stroke-width': 2.2 }));
+          for (let y = -hh + 8; y < hh; y += 8) g.appendChild(elSvg('line', { x1: -hw + 5, y1: y, x2: hw, y2: y, stroke: soft, 'stroke-width': 0.9 }));
+        } else if (t === 'CHOPPER') {
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 17, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('path', { d: 'M 0 0 L 0 -17 A 17 17 0 0 1 17 0 Z', fill: soft }));
+          g.appendChild(elSvg('path', { d: 'M 0 0 L 0 17 A 17 17 0 0 1 -17 0 Z', fill: soft }));
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.2 }));
+        } else if (t === 'SHUTTER') {
+          g.appendChild(elSvg('rect', { x: -6, y: -hh, width: 12, height: h, fill: soft, stroke: ink, 'stroke-width': 1.5 }));
+          g.appendChild(elSvg('line', { x1: -6, y1: -10, x2: 6, y2: 10, stroke: tc.fillBox, 'stroke-width': 1.5 }));
+          g.appendChild(elSvg('line', { x1: 6, y1: -10, x2: -6, y2: 10, stroke: tc.fillBox, 'stroke-width': 1.5 }));
+        } else if (t === 'LASER') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w - 6, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('rect', { x: hw - 6, y: -7, width: 6, height: 14, fill: ink }));
+          g.appendChild(elSvg('polygon', { points: '-8,0 2,-6 2,6', fill: isColorMode ? '#ef4444' : soft }));
+        } else if (t === 'LAMP') {
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 14, fill: isColorMode ? (tc.isDark ? '#713f12' : '#fef9c3') : tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('line', { x1: -9, y1: -9, x2: 9, y2: 9, stroke: ink, 'stroke-width': 1.4 }));
+          g.appendChild(elSvg('line', { x1: 9, y1: -9, x2: -9, y2: 9, stroke: ink, 'stroke-width': 1.4 }));
+        } else if (t === 'FIB') {
+          g.appendChild(elSvg('rect', { x: -8, y: -8, width: 22, height: 16, rx: 2, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('rect', { x: 14, y: -5, width: 4, height: 10, fill: ink }));
+          g.appendChild(elSvg('path', { d: 'M -8 0 C -18 0, -18 14, -28 14', fill: 'none', stroke: isColorMode ? '#f59e0b' : ink, 'stroke-width': 2 }));
+        } else if (t === 'IRIS') {
+          g.appendChild(elSvg('line', { x1: 0, y1: -hh, x2: 0, y2: -8, stroke: ink, 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: 0, y1: 8, x2: 0, y2: hh, stroke: ink, 'stroke-width': 3.2, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: -5, y1: -8, x2: 5, y2: -8, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('line', { x1: -5, y1: 8, x2: 5, y2: 8, stroke: ink, 'stroke-width': 2 }));
+        } else if (t === 'PINHOLE') {
+          g.appendChild(elSvg('line', { x1: 0, y1: -hh, x2: 0, y2: -2.5, stroke: ink, 'stroke-width': 2.6, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: 0, y1: 2.5, x2: 0, y2: hh, stroke: ink, 'stroke-width': 2.6, 'stroke-linecap': 'round' }));
+        } else if (t === 'SLIT') {
+          g.appendChild(elSvg('line', { x1: 0, y1: -hh, x2: 0, y2: -5, stroke: ink, 'stroke-width': 3, 'stroke-linecap': 'round' }));
+          g.appendChild(elSvg('line', { x1: 0, y1: 5, x2: 0, y2: hh, stroke: ink, 'stroke-width': 3, 'stroke-linecap': 'round' }));
+        } else if (t === 'SAMPLE') {
+          g.appendChild(elSvg('rect', { x: -4, y: -hh, width: 8, height: h, fill: tc.fillBox, stroke: ink, 'stroke-width': 1.5 }));
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 3.5, fill: isColorMode ? '#22c55e' : soft }));
+        } else if (t === 'CUVETTE') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 2, fill: isColorMode ? tc.fillGlass : tc.fillBox, stroke: ink, 'stroke-width': 1.8 }));
+          g.appendChild(elSvg('path', { d: `M ${-hw + 3} -4 Q 0 1 ${hw - 3} -4`, fill: 'none', stroke: '#38bdf8', 'stroke-width': 1.3 }));
+        } else if (t === 'CUBO') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 2, fill: tc.fillBox, stroke: ink, 'stroke-width': 2.2 }));
+          g.appendChild(elSvg('line', { x1: -hw, y1: -hh, x2: hw, y2: hh, stroke: ink, 'stroke-width': 1.5 }));
+          g.appendChild(elSvg('line', { x1: hw, y1: -hh, x2: -hw, y2: hh, stroke: ink, 'stroke-width': 1.5 }));
+          const ay = -hh - 13;
+          g.appendChild(elSvg('line', { x1: -6, y1: ay, x2: -24, y2: ay, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('polyline', { points: `-19,${ay - 4} -24,${ay} -19,${ay + 4}`, fill: 'none', stroke: ink, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+          g.appendChild(elSvg('line', { x1: 6, y1: ay, x2: 24, y2: ay, stroke: ink, 'stroke-width': 1.6 }));
+          g.appendChild(elSvg('polyline', { points: `19,${ay - 4} 24,${ay} 19,${ay + 4}`, fill: 'none', stroke: ink, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+        } else if (t === 'DUMP') {
+          g.appendChild(elSvg('polygon', { points: `${-hw},${-hh} ${hw},${-hh + 6} ${hw},${hh - 6} ${-hw},${hh}`, fill: tc.isDark ? '#334155' : '#334155', stroke: ink, 'stroke-width': 1.8 }));
+          [-8, 0, 8].forEach((yy) => g.appendChild(elSvg('line', { x1: -hw + 5, y1: yy, x2: hw - 4, y2: yy, stroke: '#94a3b8', 'stroke-width': 1.2 })));
+        } else if (t === 'PD') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('line', { x1: -hw + 5, y1: -hh + 8, x2: -hw + 5, y2: hh - 8, stroke: soft, 'stroke-width': 1.5 }));
+        } else if (t === 'CAM') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('rect', { x: -hw - 4, y: -12, width: 4, height: 24, fill: ink }));
+        } else if (t === 'ESP') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('polyline', { points: '-14,10 -6,10 -2,-10 3,4 9,-4 15,10', fill: 'none', stroke: isColorMode ? '#38bdf8' : soft, 'stroke-width': 1.5 }));
+        } else if (t === 'APD') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 4, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('circle', { cx: -hw + 12, cy: 0, r: 7, fill: tc.fillGlassMono, stroke: ink, 'stroke-width': 1.4 }));
+        } else if (t === 'PM') {
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 18, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: 10, fill: soft }));
+        } else if (t === 'WFS') {
+          g.appendChild(elSvg('rect', { x: -hw, y: -hh, width: w, height: h, rx: 3, fill: tc.fillBox, stroke: ink, 'stroke-width': 2 }));
+          for (let y = -14; y <= 14; y += 7) g.appendChild(elSvg('circle', { cx: -hw + 6, cy: y, r: 2.2, fill: ink }));
+        }
+        return g;
+      }
+
+      function renderComponentSymbol(c, isExport = false, themeName = currentTheme) {
+        const s = c.scale || 1;
+        const tc = getThemeColors(themeName);
+        const g = elSvg('g', { transform: `translate(${c.x}, ${c.y})` });
+        const rotG = elSvg('g', { transform: `rotate(${c.angle || 0}) scale(${s})` });
+
+        if (!isExport) {
+          const isSel = selected && selected.kind === 'component' && selected.id === c.id;
+          const ringR = (Math.max(c.width || 44, c.height || 44) * s) / 2 + 7;
+          g.appendChild(elSvg('circle', {
+            cx: 0, cy: 0, r: ringR,
+            class: isSel ? '' : 'hover-ring',
+            fill: isSel ? 'rgba(56,189,248,0.12)' : 'rgba(56,189,248,0.05)',
+            stroke: tc.accent,
+            'stroke-width': isSel ? 1.6 : 1,
+            'stroke-dasharray': isSel ? '4 3' : 'none',
+            opacity: isSel ? 1 : 0
+          }));
+        }
+
+        if (c.type !== 'TEXT') {
+          rotG.appendChild(buildSymbolGeometry(c, state.paletteMode === 'color', themeName));
+          g.appendChild(rotG);
+        } else if (!isExport) {
+          g.appendChild(elSvg('rect', { x: -35, y: -12, width: 70, height: 24, fill: 'transparent' }));
+        }
+
+        if (!isExport && c.type !== 'TEXT') {
+          g.appendChild(elSvg('circle', { cx: 0, cy: 0, r: Math.max(20, (Math.max(c.width || 44, c.height || 44) * s) / 2), fill: 'transparent' }));
+        }
+        return g;
+      }
+
+      function renderBeamArrows(b, color) {
+        const res = [];
+        if (!b.arrow || b.arrow === 'none') return res;
+        const dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+        if (Math.hypot(dx, dy) < 12) return res;
+        const ang = Math.atan2(dy, dx) * (180 / Math.PI);
+        const addArr = (px, py, rot) => res.push(elSvg('polygon', {
+          points: '0,0 -9,-4.2 -9,4.2',
+          fill: color,
+          opacity: b.opacity ?? 1,
+          transform: `translate(${px}, ${py}) rotate(${rot})`
+        }));
+        if (b.arrow === 'end' || b.arrow === 'both') addArr(b.x2, b.y2, ang);
+        if (b.arrow === 'start' || b.arrow === 'both') addArr(b.x1, b.y1, ang + 180);
+        if (b.arrow === 'mid') addArr((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, ang);
+        return res;
+      }
+
+      function getStrokeDash(style) {
+        if (style === 'dashed') return '8 5';
+        if (style === 'dotted') return '2 5';
+        return null;
+      }
+
+      // =========================================================================
+      // 6. RENDER PRINCIPAL
+      // =========================================================================
+      function render() {
+        const tc = getThemeColors(currentTheme);
+        gridRect.style.display = showGrid ? 'block' : 'none';
+        layerZones.innerHTML = '';
+        layerBeams.innerHTML = '';
+        layerComponents.innerHTML = '';
+        layerLabels.innerHTML = '';
+        layerOverlay.innerHTML = '';
+
+        // 1. Zonas
+        for (const z of state.zones) {
+          const isSel = selected && selected.kind === 'zone' && selected.id === z.id;
+          const g = elSvg('g', { class: 'selectable-item' });
+          g.appendChild(elSvg('rect', {
+            x: z.x, y: z.y, width: z.w, height: z.h, rx: 10,
+            fill: z.bg || (tc.isDark ? '#1e3a8a' : '#eff6ff'), 'fill-opacity': tc.isDark ? 0.22 : 0.38,
+            stroke: isSel ? tc.accent : (z.border || tc.inkSoft),
+            'stroke-width': isSel ? 2 : 1.5,
+            'stroke-dasharray': '7 5'
+          }));
+          const titleEl = elSvg('text', {
+            x: z.x + 12, y: z.y + 20,
+            'font-family': 'system-ui, -apple-system, sans-serif', 'font-size': 12, 'font-weight': 600,
+            fill: z.border || tc.inkSoft
+          });
+          titleEl.textContent = z.title || 'Zona';
+          g.appendChild(titleEl);
+
+          g.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || activeMode !== 'select' || spacePressed) return;
+            e.stopPropagation();
+            selected = { kind: 'zone', id: z.id };
+            openRightPanel();
+            const pt = getWorldPoint(e);
+            dragState = { kind: 'zone', id: z.id, startX: pt.x, startY: pt.y, origX: z.x, origY: z.y, moved: false };
+            render();
+          });
+          layerZones.appendChild(g);
+
+          if (isSel) {
+            const rh = elSvg('rect', { x: z.x + z.w - 6, y: z.y + z.h - 6, width: 12, height: 12, rx: 2, fill: tc.fillBox, stroke: tc.accent, 'stroke-width': 2, class: 'resize-handle' });
+            rh.addEventListener('pointerdown', (e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              dragState = { kind: 'zone-resize', id: z.id, moved: false };
+            });
+            layerOverlay.appendChild(rh);
+          }
+        }
+
+        // 2. Haces y Fibras
+        for (const b of state.beams) {
+          const isSel = selected && selected.kind === 'beam' && selected.id === b.id;
+          const g = elSvg('g', { class: 'selectable-item' });
+          const isFiber = b.isFiber === true;
+          const dash = getStrokeDash(b.style || 'solid');
+          const color = resolveBeamColor(b, currentTheme);
+          const useGlow = tc.isDark && (state.paletteMode === 'color' || (b.color && b.color !== 'auto'));
+
+          if (isFiber) {
+            const d = `M ${b.x1} ${b.y1} Q ${b.cx} ${b.cy} ${b.x2} ${b.y2}`;
+            g.appendChild(elSvg('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 14 }));
+            if (isSel) g.appendChild(elSvg('path', { d, fill: 'none', stroke: tc.accent, 'stroke-opacity': 0.35, 'stroke-width': (b.width || 2.5) + 6, 'stroke-linecap': 'round' }));
+            const attrs = { d, fill: 'none', stroke: color, 'stroke-width': b.width || 2.5, 'stroke-linecap': 'round', opacity: b.opacity ?? 1 };
+            if (dash) attrs['stroke-dasharray'] = dash;
+            g.appendChild(elSvg('path', attrs));
+          } else {
+            g.appendChild(elSvg('line', { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, stroke: 'transparent', 'stroke-width': 14 }));
+            if (isSel) g.appendChild(elSvg('line', { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, stroke: tc.accent, 'stroke-opacity': 0.35, 'stroke-width': (b.width || 2) + 6, 'stroke-linecap': 'round' }));
+            const attrs = { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, stroke: color, 'stroke-width': b.width || 2, 'stroke-linecap': 'round', opacity: b.opacity ?? 1 };
+            if (dash) attrs['stroke-dasharray'] = dash;
+            if (useGlow) attrs.filter = 'url(#beam-glow)';
+            g.appendChild(elSvg('line', attrs));
+            renderBeamArrows(b, color).forEach((arr) => g.appendChild(arr));
+          }
+
+          g.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || activeMode !== 'select' || spacePressed) return;
+            e.stopPropagation();
+            selected = { kind: 'beam', id: b.id };
+            openRightPanel();
+            render();
+          });
+          layerBeams.appendChild(g);
+
+          if (isSel) {
+            const handles = isFiber ? ['p1', 'cp', 'p2'] : ['p1', 'p2'];
+            handles.forEach((endKey) => {
+              const hx = endKey === 'p1' ? b.x1 : (endKey === 'p2' ? b.x2 : b.cx);
+              const hy = endKey === 'p1' ? b.y1 : (endKey === 'p2' ? b.y2 : b.cy);
+              const hEl = elSvg('circle', {
+                cx: hx, cy: hy, r: 5.5,
+                fill: endKey === 'cp' ? '#fde047' : tc.fillBox,
+                stroke: tc.accent, 'stroke-width': 2.2, class: 'handle-point'
+              });
+              hEl.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                dragState = { kind: 'beam-end', id: b.id, endKey, moved: false };
+              });
+              layerOverlay.appendChild(hEl);
+            });
+          }
+        }
+
+        // 3. Componentes y Etiquetas
+        for (const c of state.components) {
+          const compG = renderComponentSymbol(c, false, currentTheme);
+          compG.classList.add('selectable-item');
+
+          compG.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || activeMode !== 'select' || spacePressed) return;
+            e.stopPropagation();
+            selected = { kind: 'component', id: c.id };
+            openRightPanel();
+            const pt = getWorldPoint(e);
+            dragState = { kind: 'component', id: c.id, startX: pt.x, startY: pt.y, origX: c.x, origY: c.y, moved: false };
+            render();
+          });
+          layerComponents.appendChild(compG);
+
+          if (c.label && c.showLabel !== false) {
+            const isSel = selected && selected.kind === 'component' && selected.id === c.id;
+            const lx = c.x + (c.labelDx || 0);
+            const ly = c.y + (c.labelDy || 0);
+            if (isSel && c.type !== 'TEXT') {
+              layerOverlay.appendChild(elSvg('line', { x1: c.x, y1: c.y, x2: lx, y2: ly, stroke: tc.accent, 'stroke-opacity': 0.6, 'stroke-width': 1, 'stroke-dasharray': '2 2', 'pointer-events': 'none' }));
+            }
+            const txt = elSvg('text', {
+              x: lx, y: ly,
+              'text-anchor': 'middle', 'dominant-baseline': 'middle',
+              'font-family': 'system-ui, -apple-system, sans-serif',
+              'font-size': c.type === 'TEXT' ? 14 : 13,
+              'font-weight': c.type === 'TEXT' ? 500 : 600,
+              fill: tc.ink,
+              class: 'label-draggable'
+            });
+            txt.textContent = c.label;
+            txt.addEventListener('pointerdown', (e) => {
+              if (e.button !== 0 || activeMode !== 'select' || spacePressed) return;
+              e.stopPropagation();
+              selected = { kind: 'component', id: c.id };
+              openRightPanel();
+              const pt = getWorldPoint(e);
+              dragState = {
+                kind: c.type === 'TEXT' ? 'component' : 'label',
+                id: c.id,
+                startX: pt.x, startY: pt.y,
+                origX: c.type === 'TEXT' ? c.x : (c.labelDx || 0),
+                origY: c.type === 'TEXT' ? c.y : (c.labelDy || 0),
+                moved: false
+              };
+              render();
+            });
+            layerLabels.appendChild(txt);
+          }
+        }
+
+        // 4. Previsualización de haz en dibujo
+        if (drawingBeam) {
+          layerOverlay.appendChild(elSvg('line', { x1: drawingBeam.x1, y1: drawingBeam.y1, x2: drawingBeam.x2, y2: drawingBeam.y2, stroke: tc.accent, 'stroke-width': 2.2, 'stroke-dasharray': '5 4' }));
+          layerOverlay.appendChild(elSvg('circle', { cx: drawingBeam.x1, cy: drawingBeam.y1, r: 4, fill: tc.accent }));
+          layerOverlay.appendChild(elSvg('circle', { cx: drawingBeam.x2, cy: drawingBeam.y2, r: 4, fill: tc.accent }));
+        }
+
+        renderInspector();
+      }
+
+      // =========================================================================
+      // 7. BIBLIOTECA IZQUIERDA (BUSCADOR + CATEGORÍAS + DRAG & CLICK)
+      // =========================================================================
+      const paletteCategoriesEl = document.getElementById('palette-categories');
+      const paletteSearchEl = document.getElementById('palette-search');
+      const paletteSearchClear = document.getElementById('palette-search-clear');
+
+      function addCatalogItemAt(item, x, y) {
+        if (item.special === 'beam') {
+          setMode('beam');
+          showToast('Hacé clic en el origen y destino del haz');
+          return;
+        }
+        if (item.special === 'fiber') {
+          const nb = {
+            id: uid('b'), isFiber: true,
+            x1: x - 60, y1: y, cx: x, cy: y - 45, x2: x + 60, y2: y,
+            color: '#f59e0b', width: 2.5, style: 'solid', arrow: 'none', opacity: 1, group: 'nir808'
+          };
+          state.beams.push(nb);
+          selected = { kind: 'beam', id: nb.id };
+          openRightPanel(); pushHistory(); render();
+          return;
+        }
+        if (item.special === 'zone') {
+          const nz = { id: uid('z'), x: x - 110, y: y - 75, w: 220, h: 150, title: 'Zona Óptica', border: '#64748b', bg: '#3b82f6' };
+          state.zones.push(nz);
+          selected = { kind: 'zone', id: nz.id };
+          openRightPanel(); pushHistory(); render();
+          return;
+        }
+        const comp = {
+          id: uid('c'), type: item.type, x: snapVal(x), y: snapVal(y), scale: 1, showLabel: true,
+          ...deepClone(item.def)
+        };
+        state.components.push(comp);
+        selected = { kind: 'component', id: comp.id };
+        openRightPanel(); pushHistory(); render();
+      }
+
+      function renderPalette(filterText = '') {
+        const q = filterText.trim().toLowerCase();
+        paletteCategoriesEl.innerHTML = '';
+
+        for (const cat of CATALOG) {
+          const matched = q
+            ? cat.items.filter((it) => it.name.toLowerCase().includes(q) || it.tag.toLowerCase().includes(q) || it.type.toLowerCase().includes(q))
+            : cat.items;
+          if (matched.length === 0) continue;
+
+          const isOpen = q ? true : cat.open;
+          const wrap = document.createElement('div');
+          wrap.className = 'cat-card';
+
+          const header = document.createElement('button');
+          header.className = 'cat-header';
+          header.innerHTML = `<span>${cat.name}</span><span>${isOpen ? '▾' : '▸'}</span>`;
+          header.addEventListener('click', () => {
+            cat.open = !cat.open;
+            renderPalette(paletteSearchEl.value);
+          });
+          wrap.appendChild(header);
+
+          if (isOpen) {
+            const list = document.createElement('div');
+            list.className = 'cat-items';
+
+            for (const item of matched) {
+              const btn = document.createElement('div');
+              btn.draggable = true;
+              btn.className = 'palette-item';
+              btn.innerHTML = `<span class="palette-tag">${escapeHtml(item.tag)}</span><span class="palette-name">${escapeHtml(item.name)}</span>`;
+              btn.addEventListener('click', () => {
+                const c = getViewCenter();
+                addCatalogItemAt(item, c.x, c.y);
+              });
+              btn.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('application/x-optical-item', JSON.stringify(item));
+              });
+              list.appendChild(btn);
+            }
+            wrap.appendChild(list);
+          }
+          paletteCategoriesEl.appendChild(wrap);
+        }
+      }
+
+      paletteSearchEl.addEventListener('input', () => {
+        const v = paletteSearchEl.value;
+        paletteSearchClear.classList.toggle('hidden', !v);
+        renderPalette(v);
+      });
+      paletteSearchClear.addEventListener('click', () => {
+        paletteSearchEl.value = '';
+        paletteSearchClear.classList.add('hidden');
+        renderPalette('');
+      });
+
+      canvasContainer.addEventListener('dragover', (e) => e.preventDefault());
+      canvasContainer.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const raw = e.dataTransfer.getData('application/x-optical-item');
+        if (!raw) return;
+        try {
+          const item = JSON.parse(raw);
+          const pt = getWorldPoint(e);
+          addCatalogItemAt(item, pt.x, pt.y);
+        } catch (_) {}
+      });
+
+      // =========================================================================
+      // 8. PANEL DERECHO DE PROPIEDADES
+      // =========================================================================
+      function openRightPanel() { rightPanel.classList.remove('hidden'); }
+
+      function renderInspector() {
+        if (!selected) {
+          inspectorContent.innerHTML = `
+            <div class="insp-head">
+              <span class="insp-title">Propiedades</span>
+              <button id="btn-close-insp" class="icon-btn" style="width:24px;height:24px;">✕</button>
+            </div>
+            <div class="empty-card">
+              Seleccioná un componente, haz o zona en el circuito para editar sus propiedades.
+            </div>
+          `;
+          document.getElementById('btn-close-insp')?.addEventListener('click', () => rightPanel.classList.add('hidden'));
+          return;
+        }
+
+        if (selected.kind === 'component') {
+          const c = state.components.find((x) => x.id === selected.id);
+          if (!c) { selected = null; renderInspector(); return; }
+          const isLens = c.type === 'LENS_CONV' || c.type === 'LENS_DIV';
+
+          inspectorContent.innerHTML = `
+            <div class="insp-head">
+              <span class="insp-title">Componente (${escapeHtml(c.type)})</span>
+              <button id="btn-close-insp" class="icon-btn" style="width:24px;height:24px;">✕</button>
+            </div>
+            <div class="insp-field">
+              <div class="insp-row">
+                <label class="insp-label">Etiqueta</label>
+                <label class="insp-row" style="font-size:11px;color:var(--text-dim);cursor:pointer;">
+                  <input id="insp-show-lbl" type="checkbox" ${c.showLabel !== false ? 'checked' : ''} />
+                  <span>Mostrar</span>
+                </label>
+              </div>
+              <input id="insp-label" class="insp-input" type="text" value="${escapeHtml(c.label || '')}" />
+            </div>
+            <div class="insp-grid-2">
+              <div class="insp-field"><label class="insp-label">X</label><input id="insp-x" class="insp-input" type="number" value="${Math.round(c.x)}" /></div>
+              <div class="insp-field"><label class="insp-label">Y</label><input id="insp-y" class="insp-input" type="number" value="${Math.round(c.y)}" /></div>
+            </div>
+            ${c.type !== 'TEXT' ? `
+            <div class="insp-field">
+              <div class="insp-row">
+                <label class="insp-label">Ángulo</label>
+                <span class="insp-mono">${c.angle || 0}°</span>
+              </div>
+              <div class="insp-grid-5">
+                ${[-45, 0, 45, 90, 135].map((a) => `<button data-ang="${a}" class="chip-btn ang-btn ${c.angle === a ? 'active' : ''}">${a}°</button>`).join('')}
+              </div>
+              <input id="insp-angle-range" class="insp-range" type="range" min="-180" max="180" step="5" value="${c.angle || 0}" />
+            </div>
+            <div class="insp-field">
+              <div class="insp-row">
+                <label class="insp-label">Tamaño / Escala</label>
+                <span class="insp-mono">${Math.round((c.scale || 1) * 100)}%</span>
+              </div>
+              <input id="insp-scale" class="insp-range" type="range" min="0.5" max="2" step="0.1" value="${c.scale || 1}" />
+            </div>` : ''}
+            ${isLens ? `
+            <div class="insp-field">
+              <label class="insp-label">Estilo de lente</label>
+              <div class="insp-grid-2">
+                <button id="btn-lens-arrow" class="chip-btn ${c.variant !== 'profile' ? 'active' : ''}">Flecha ISO</button>
+                <button id="btn-lens-profile" class="chip-btn ${c.variant === 'profile' ? 'active' : ''}">Perfil curvo</button>
+              </div>
+            </div>` : ''}
+            <div class="insp-actions">
+              <button id="insp-dup" class="btn-soft">Duplicar</button>
+              <button id="insp-delete" class="btn-danger">Eliminar</button>
+            </div>
+          `;
+
+          document.getElementById('btn-close-insp').addEventListener('click', () => rightPanel.classList.add('hidden'));
+          document.getElementById('insp-label').addEventListener('input', (e) => { c.label = e.target.value; render(); });
+          document.getElementById('insp-label').addEventListener('change', pushHistory);
+          document.getElementById('insp-show-lbl').addEventListener('change', (e) => { c.showLabel = e.target.checked; pushHistory(); render(); });
+          document.getElementById('insp-x').addEventListener('change', (e) => {
+            const nx = Number(e.target.value);
+            if (!isNaN(nx)) { shiftConnectedBeams(c, nx - c.x, 0); c.x = nx; pushHistory(); render(); }
+          });
+          document.getElementById('insp-y').addEventListener('change', (e) => {
+            const ny = Number(e.target.value);
+            if (!isNaN(ny)) { shiftConnectedBeams(c, 0, ny - c.y); c.y = ny; pushHistory(); render(); }
+          });
+          if (c.type !== 'TEXT') {
+            document.querySelectorAll('.ang-btn').forEach((b) => b.addEventListener('click', () => { c.angle = Number(b.dataset.ang); pushHistory(); render(); }));
+            document.getElementById('insp-angle-range').addEventListener('input', (e) => { c.angle = Number(e.target.value); render(); });
+            document.getElementById('insp-angle-range').addEventListener('change', pushHistory);
+            document.getElementById('insp-scale').addEventListener('input', (e) => { c.scale = Number(e.target.value); render(); });
+            document.getElementById('insp-scale').addEventListener('change', pushHistory);
+          }
+          if (isLens) {
+            document.getElementById('btn-lens-arrow').addEventListener('click', () => { c.variant = 'arrow'; pushHistory(); render(); });
+            document.getElementById('btn-lens-profile').addEventListener('click', () => { c.variant = 'profile'; pushHistory(); render(); });
+          }
+          document.getElementById('insp-dup').addEventListener('click', duplicateSelected);
+          document.getElementById('insp-delete').addEventListener('click', deleteSelected);
+
+        } else if (selected.kind === 'beam') {
+          const b = state.beams.find((x) => x.id === selected.id);
+          if (!b) { selected = null; renderInspector(); return; }
+          const resolvedCol = resolveBeamColor(b, currentTheme);
+
+          const swatches = WAVELENGTH_PRESETS.map((p) => {
+            const isAct = (b.color || 'auto') === p.hex;
+            const dotColor = p.hex === 'auto' ? 'var(--text-main)' : p.hex;
+            return `<button data-color="${p.hex}" class="swatch-btn ${isAct ? 'active' : ''}"><span class="swatch-dot" style="background:${dotColor}"></span>${p.name}</button>`;
+          }).join('');
+
+          inspectorContent.innerHTML = `
+            <div class="insp-head">
+              <span class="insp-title">${b.isFiber ? 'Fibra Óptica' : 'Haz Óptico'}</span>
+              <button id="btn-close-insp" class="icon-btn" style="width:24px;height:24px;">✕</button>
+            </div>
+            <div class="insp-field">
+              <label class="insp-label">Longitud de onda / Color</label>
+              <div class="swatch-wrap">${swatches}</div>
+              <div class="insp-row" style="justify-content:flex-start;margin-top:4px;">
+                <input id="insp-bcolor" class="insp-color" type="color" value="${resolvedCol}" />
+                <span class="insp-mono">${b.color === 'auto' ? 'Auto (tema)' : resolvedCol}</span>
+              </div>
+            </div>
+            <div class="insp-field">
+              <div class="insp-row"><label class="insp-label">Grosor</label><span class="insp-mono">${b.width || 2} px</span></div>
+              <input id="insp-bwidth" class="insp-range" type="range" min="1" max="6" step="0.5" value="${b.width || 2}" />
+            </div>
+            <div class="insp-field">
+              <div class="insp-row"><label class="insp-label">Opacidad</label><span class="insp-mono">${Math.round((b.opacity ?? 1) * 100)}%</span></div>
+              <input id="insp-bop" class="insp-range" type="range" min="0.2" max="1" step="0.1" value="${b.opacity ?? 1}" />
+            </div>
+            <div class="insp-field">
+              <label class="insp-label">Estilo de trazo</label>
+              <div class="insp-grid-3">
+                ${[['solid', 'Sólido'], ['dashed', 'Guiones'], ['dotted', 'Punteado']].map(([st, lb]) => `<button data-st="${st}" class="chip-btn bstyle-btn ${(b.style || 'solid') === st ? 'active' : ''}">${lb}</button>`).join('')}
+              </div>
+            </div>
+            ${!b.isFiber ? `
+            <div class="insp-field">
+              <label class="insp-label">Flecha de dirección</label>
+              <select id="insp-barrow" class="insp-select">
+                <option value="none" ${b.arrow === 'none' ? 'selected' : ''}>Ninguna</option>
+                <option value="mid" ${b.arrow === 'mid' ? 'selected' : ''}>En el medio</option>
+                <option value="end" ${b.arrow === 'end' ? 'selected' : ''}>Al final</option>
+                <option value="start" ${b.arrow === 'start' ? 'selected' : ''}>Al inicio</option>
+                <option value="both" ${b.arrow === 'both' ? 'selected' : ''}>Doble dirección</option>
+              </select>
+            </div>` : ''}
+            <div class="insp-actions">
+              <button id="insp-dup" class="btn-soft">Duplicar</button>
+              <button id="insp-delete" class="btn-danger">Eliminar</button>
+            </div>
+          `;
+
+          document.getElementById('btn-close-insp').addEventListener('click', () => rightPanel.classList.add('hidden'));
+          document.querySelectorAll('.swatch-btn').forEach((btn) => btn.addEventListener('click', () => { b.color = btn.dataset.color; pushHistory(); render(); }));
+          document.getElementById('insp-bcolor').addEventListener('input', (e) => { b.color = e.target.value; render(); });
+          document.getElementById('insp-bcolor').addEventListener('change', pushHistory);
+          document.getElementById('insp-bwidth').addEventListener('input', (e) => { b.width = Number(e.target.value); render(); });
+          document.getElementById('insp-bwidth').addEventListener('change', pushHistory);
+          document.getElementById('insp-bop').addEventListener('input', (e) => { b.opacity = Number(e.target.value); render(); });
+          document.getElementById('insp-bop').addEventListener('change', pushHistory);
+          document.querySelectorAll('.bstyle-btn').forEach((btn) => btn.addEventListener('click', () => { b.style = btn.dataset.st; pushHistory(); render(); }));
+          if (!b.isFiber) document.getElementById('insp-barrow').addEventListener('change', (e) => { b.arrow = e.target.value; pushHistory(); render(); });
+          document.getElementById('insp-dup').addEventListener('click', duplicateSelected);
+          document.getElementById('insp-delete').addEventListener('click', deleteSelected);
+
+        } else if (selected.kind === 'zone') {
+          const z = state.zones.find((x) => x.id === selected.id);
+          if (!z) { selected = null; renderInspector(); return; }
+          inspectorContent.innerHTML = `
+            <div class="insp-head">
+              <span class="insp-title">Zona / Agrupación</span>
+              <button id="btn-close-insp" class="icon-btn" style="width:24px;height:24px;">✕</button>
+            </div>
+            <div class="insp-field">
+              <label class="insp-label">Título</label>
+              <input id="insp-ztitle" class="insp-input" type="text" value="${escapeHtml(z.title || '')}" />
+            </div>
+            <div class="insp-grid-2">
+              <div class="insp-field"><label class="insp-label">Borde</label><input id="insp-zborder" class="insp-color" style="width:100%" type="color" value="${z.border || '#64748b'}" /></div>
+              <div class="insp-field"><label class="insp-label">Fondo</label><input id="insp-zbg" class="insp-color" style="width:100%" type="color" value="${z.bg || '#3b82f6'}" /></div>
+            </div>
+            <div class="insp-actions">
+              <button id="insp-dup" class="btn-soft">Duplicar</button>
+              <button id="insp-delete" class="btn-danger">Eliminar</button>
+            </div>
+          `;
+          document.getElementById('btn-close-insp').addEventListener('click', () => rightPanel.classList.add('hidden'));
+          document.getElementById('insp-ztitle').addEventListener('input', (e) => { z.title = e.target.value; render(); });
+          document.getElementById('insp-ztitle').addEventListener('change', pushHistory);
+          document.getElementById('insp-zborder').addEventListener('input', (e) => { z.border = e.target.value; render(); });
+          document.getElementById('insp-zborder').addEventListener('change', pushHistory);
+          document.getElementById('insp-zbg').addEventListener('input', (e) => { z.bg = e.target.value; render(); });
+          document.getElementById('insp-zbg').addEventListener('change', pushHistory);
+          document.getElementById('insp-dup').addEventListener('click', duplicateSelected);
+          document.getElementById('insp-delete').addEventListener('click', deleteSelected);
+        }
+      }
+
+      function duplicateSelected() {
+        if (!selected) return;
+        if (selected.kind === 'component') {
+          const orig = state.components.find((c) => c.id === selected.id);
+          if (!orig) return;
+          const copy = { ...deepClone(orig), id: uid('c'), x: orig.x + 30, y: orig.y + 30 };
+          state.components.push(copy);
+          selected = { kind: 'component', id: copy.id };
+        } else if (selected.kind === 'beam') {
+          const orig = state.beams.find((b) => b.id === selected.id);
+          if (!orig) return;
+          const copy = { ...deepClone(orig), id: uid('b'), x1: orig.x1 + 25, y1: orig.y1 + 25, x2: orig.x2 + 25, y2: orig.y2 + 25 };
+          if (copy.cx !== undefined) { copy.cx += 25; copy.cy += 25; }
+          state.beams.push(copy);
+          selected = { kind: 'beam', id: copy.id };
+        } else if (selected.kind === 'zone') {
+          const orig = state.zones.find((z) => z.id === selected.id);
+          if (!orig) return;
+          const copy = { ...deepClone(orig), id: uid('z'), x: orig.x + 30, y: orig.y + 30 };
+          state.zones.push(copy);
+          selected = { kind: 'zone', id: copy.id };
+        }
+        pushHistory(); render();
+      }
+
+      function deleteSelected() {
+        if (!selected) return;
+        if (selected.kind === 'component') state.components = state.components.filter((c) => c.id !== selected.id);
+        else if (selected.kind === 'beam') state.beams = state.beams.filter((b) => b.id !== selected.id);
+        else if (selected.kind === 'zone') state.zones = state.zones.filter((z) => z.id !== selected.id);
+        selected = null;
+        pushHistory(); render();
+      }
+
+      // =========================================================================
+      // 9. CONECTIVIDAD INTELIGENTE Y EVENTOS DE PUNTERO
+      // =========================================================================
+      function isPointConnected(px, py, c) {
+        if (Math.hypot(px - c.x, py - c.y) <= 5) return true;
+        const hw = ((c.width || 44) * (c.scale || 1)) / 2;
+        const hh = ((c.height || 44) * (c.scale || 1)) / 2;
+        return px >= c.x - hw - 4 && px <= c.x + hw + 4 && py >= c.y - hh - 4 && py <= c.y + hh + 4;
+      }
+
+      function shiftConnectedBeams(c, dx, dy) {
+        if (dx === 0 && dy === 0) return;
+        for (const b of state.beams) {
+          if (isPointConnected(b.x1, b.y1, c)) { b.x1 += dx; b.y1 += dy; }
+          if (isPointConnected(b.x2, b.y2, c)) { b.x2 += dx; b.y2 += dy; }
+        }
+      }
+
+      svg.addEventListener('pointerdown', (e) => {
+        const isMiddle = e.button === 1;
+        if (isMiddle || activeMode === 'pan' || spacePressed || (activeMode === 'select' && e.button === 0)) {
+          if (activeMode === 'select' && !spacePressed && !isMiddle) {
+            selected = null; render();
+          }
+          dragState = { kind: 'pan', startClientX: e.clientX, startClientY: e.clientY, origCamX: cam.x, origCamY: cam.y };
+          svg.classList.add('panning-active');
+          return;
+        }
+        if (e.button !== 0) return;
+
+        if (activeMode === 'beam') {
+          const snapped = snapPointToComponentsOrGrid(getWorldPoint(e));
+          if (!drawingBeam) {
+            drawingBeam = { x1: snapped.x, y1: snapped.y, x2: snapped.x, y2: snapped.y };
+            render();
+          } else {
+            if (Math.hypot(snapped.x - drawingBeam.x1, snapped.y - drawingBeam.y1) > 4) {
+              const nb = {
+                id: uid('b'), x1: drawingBeam.x1, y1: drawingBeam.y1, x2: snapped.x, y2: snapped.y,
+                color: 'auto', width: 2, style: 'solid', arrow: 'none', opacity: 1, group: 'detect'
+              };
+              state.beams.push(nb);
+              selected = { kind: 'beam', id: nb.id };
+              openRightPanel(); pushHistory();
+            }
+            drawingBeam = null;
+            setMode('select'); render();
+          }
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const pt = getWorldPoint(e);
+        coordsBadge.textContent = `X: ${Math.round(pt.x)}, Y: ${Math.round(pt.y)}`;
+
+        if (drawingBeam) {
+          const snapped = snapPointToComponentsOrGrid(pt);
+          drawingBeam.x2 = snapped.x; drawingBeam.y2 = snapped.y;
+          render(); return;
+        }
+        if (!dragState) return;
+
+        if (dragState.kind === 'pan') {
+          const r = svg.getBoundingClientRect();
+          cam.x = dragState.origCamX - ((e.clientX - dragState.startClientX) / r.width) * cam.w;
+          cam.y = dragState.origCamY - ((e.clientY - dragState.startClientY) / r.height) * cam.h;
+          applyCamera();
+        } else if (dragState.kind === 'component') {
+          const c = state.components.find((x) => x.id === dragState.id);
+          if (!c) return;
+          const nx = snapVal(dragState.origX + (pt.x - dragState.startX));
+          const ny = snapVal(dragState.origY + (pt.y - dragState.startY));
+          if (nx !== c.x || ny !== c.y) {
+            shiftConnectedBeams(c, nx - c.x, ny - c.y);
+            c.x = nx; c.y = ny;
+            dragState.moved = true; render();
+          }
+        } else if (dragState.kind === 'label') {
+          const c = state.components.find((x) => x.id === dragState.id);
+          if (!c) return;
+          c.labelDx = Math.round(dragState.origX + (pt.x - dragState.startX));
+          c.labelDy = Math.round(dragState.origY + (pt.y - dragState.startY));
+          dragState.moved = true; render();
+        } else if (dragState.kind === 'beam-end') {
+          const b = state.beams.find((x) => x.id === dragState.id);
+          if (!b) return;
+          const snapped = dragState.endKey === 'cp' ? { x: snapVal(pt.x), y: snapVal(pt.y) } : snapPointToComponentsOrGrid(pt);
+          if (dragState.endKey === 'p1') { b.x1 = snapped.x; b.y1 = snapped.y; }
+          else if (dragState.endKey === 'p2') { b.x2 = snapped.x; b.y2 = snapped.y; }
+          else { b.cx = snapped.x; b.cy = snapped.y; }
+          dragState.moved = true; render();
+        } else if (dragState.kind === 'zone') {
+          const z = state.zones.find((x) => x.id === dragState.id);
+          if (!z) return;
+          z.x = snapVal(dragState.origX + (pt.x - dragState.startX));
+          z.y = snapVal(dragState.origY + (pt.y - dragState.startY));
+          dragState.moved = true; render();
+        } else if (dragState.kind === 'zone-resize') {
+          const z = state.zones.find((x) => x.id === dragState.id);
+          if (!z) return;
+          z.w = Math.max(80, snapVal(pt.x - z.x));
+          z.h = Math.max(60, snapVal(pt.y - z.y));
+          dragState.moved = true; render();
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        svg.classList.remove('panning-active');
+        if (dragState && dragState.moved) pushHistory();
+        dragState = null;
+      });
+
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        zoomAt(e.deltaY < 0 ? 0.88 : 1.13, e.clientX, e.clientY);
+      }, { passive: false });
+
+      // =========================================================================
+      // 10. MODOS, CONTROLES Y ATAJOS DE TECLADO
+      // =========================================================================
+      const btnModeSelect = document.getElementById('btn-mode-select');
+      const btnModeBeam = document.getElementById('btn-mode-beam');
+      const btnModePan = document.getElementById('btn-mode-pan');
+
+      function setMode(m) {
+        activeMode = m;
+        drawingBeam = null;
+        btnModeSelect.classList.toggle('active', m === 'select');
+        btnModeBeam.classList.toggle('active', m === 'beam');
+        btnModePan.classList.toggle('active', m === 'pan');
+        svg.classList.toggle('panning-cursor', m === 'pan');
+        svg.style.cursor = m === 'beam' ? 'crosshair' : (m === 'pan' ? 'grab' : 'default');
+        modeBanner.classList.toggle('hidden', m !== 'beam');
+      }
+
+      btnModeSelect.addEventListener('click', () => setMode('select'));
+      btnModeBeam.addEventListener('click', () => setMode('beam'));
+      btnModePan.addEventListener('click', () => setMode('pan'));
+
+      document.getElementById('btn-toggle-left').addEventListener('click', () => { leftPanel.classList.toggle('hidden'); setTimeout(fitToView, 30); });
+      document.getElementById('btn-toggle-right').addEventListener('click', () => rightPanel.classList.toggle('hidden'));
+
+      document.getElementById('float-fit').addEventListener('click', fitToView);
+      document.getElementById('float-zoom-in').addEventListener('click', () => zoomCenter(0.84));
+      document.getElementById('float-zoom-out').addEventListener('click', () => zoomCenter(1.18));
+
+      const floatGrid = document.getElementById('float-grid');
+      const floatSnap = document.getElementById('float-snap');
+      floatGrid.addEventListener('click', () => { showGrid = !showGrid; floatGrid.classList.toggle('active', showGrid); render(); });
+      floatSnap.addEventListener('click', () => { snapEnabled = !snapEnabled; floatSnap.classList.toggle('active', snapEnabled); });
+
+      const btnMono = document.getElementById('btn-palette-mono');
+      const btnColor = document.getElementById('btn-palette-color');
+      function setPaletteMode(mode, record = true) {
+        state.paletteMode = mode;
+        btnMono.classList.toggle('active', mode === 'mono');
+        btnColor.classList.toggle('active', mode === 'color');
+        if (record) pushHistory();
+        render();
+      }
+      btnMono.addEventListener('click', () => setPaletteMode('mono', true));
+      btnColor.addEventListener('click', () => setPaletteMode('color', true));
+
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+
+      document.getElementById('btn-new-empty').addEventListener('click', () => {
+        state = { paletteMode: state.paletteMode, zones: [], components: [], beams: [] };
+        selected = null; pushHistory(); render(); fitToView();
+        showToast('Lienzo vacío listo');
+      });
+
+      document.getElementById('btn-restore-orig').addEventListener('click', () => {
+        state = getInitialState();
+        setPaletteMode(state.paletteMode, false);
+        selected = null; pushHistory(); render(); fitToView();
+        showToast('Circuito original restaurado');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement && document.activeElement.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+        if (e.code === 'Space' && !spacePressed) {
+          e.preventDefault(); spacePressed = true; svg.classList.add('panning-cursor');
+        } else if (e.key === 'Escape') {
+          setMode('select'); selected = null; render();
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (selected) { e.preventDefault(); deleteSelected(); }
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault(); if (e.shiftKey) redo(); else undo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault(); redo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+          e.preventDefault(); duplicateSelected();
+        } else if (e.key.toLowerCase() === 'f') {
+          e.preventDefault(); fitToView();
+        } else if (e.key.toLowerCase() === 'r' && selected && selected.kind === 'component') {
+          e.preventDefault();
+          const c = state.components.find((x) => x.id === selected.id);
+          if (c) { c.angle = ((c.angle || 0) + 45) % 360; pushHistory(); render(); }
+        } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selected) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 2;
+          const dx = e.key === 'ArrowRight' ? step : (e.key === 'ArrowLeft' ? -step : 0);
+          const dy = e.key === 'ArrowDown' ? step : (e.key === 'ArrowUp' ? -step : 0);
+          if (selected.kind === 'component') {
+            const c = state.components.find((x) => x.id === selected.id);
+            if (c) { shiftConnectedBeams(c, dx, dy); c.x += dx; c.y += dy; render(); scheduleAutoSave(); }
+          } else if (selected.kind === 'zone') {
+            const z = state.zones.find((x) => x.id === selected.id);
+            if (z) { z.x += dx; z.y += dy; render(); scheduleAutoSave(); }
+          }
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') { spacePressed = false; if (activeMode !== 'pan') svg.classList.remove('panning-cursor'); }
+      });
+
+      // =========================================================================
+      // 11. EXPORTACIÓN (INDEX.HTML, SVG EN CAPAS, PNG 3x, DRAWIO, JSON)
+      // =========================================================================
+      const exportDropdown = document.getElementById('export-dropdown');
+      document.getElementById('btn-export-menu').addEventListener('click', (e) => {
+        e.stopPropagation();
+        exportDropdown.classList.toggle('hidden');
+      });
+      exportDropdown.addEventListener('click', (e) => e.stopPropagation());
+      window.addEventListener('click', () => exportDropdown.classList.add('hidden'));
+
+      document.querySelectorAll('#export-theme-row .exp-th-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          exportTheme = btn.dataset.exptheme;
+          document.querySelectorAll('#export-theme-row .exp-th-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      function buildCleanSvg(expMode = exportTheme) {
+        const b = getCircuitBounds(55);
+        const inkTheme = expMode === 'dark' ? 'dark' : 'light';
+        const tc = getThemeColors(inkTheme);
+        const exp = elSvg('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: `${b.x} ${b.y} ${b.w} ${b.h}`, width: b.w, height: b.h });
+
+        if (expMode !== 'transparent') {
+          exp.appendChild(elSvg('rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: expMode === 'dark' ? '#0b1120' : '#ffffff' }));
+        }
+
+        const gZ = elSvg('g', { id: 'layer-zones' });
+        for (const z of state.zones) {
+          gZ.appendChild(elSvg('rect', { x: z.x, y: z.y, width: z.w, height: z.h, rx: 10, fill: z.bg || '#eff6ff', 'fill-opacity': inkTheme === 'dark' ? 0.22 : 0.35, stroke: z.border || tc.inkSoft, 'stroke-width': 1.5, 'stroke-dasharray': '7 5' }));
+          const t = elSvg('text', { x: z.x + 12, y: z.y + 20, 'font-family': 'system-ui, Arial, sans-serif', 'font-size': 12, 'font-weight': 600, fill: z.border || tc.inkSoft });
+          t.textContent = z.title || '';
+          gZ.appendChild(t);
+        }
+        exp.appendChild(gZ);
+
+        const gB = elSvg('g', { id: 'layer-beams' });
+        for (const beam of state.beams) {
+          const dash = getStrokeDash(beam.style || 'solid');
+          const col = resolveBeamColor(beam, inkTheme);
+          if (beam.isFiber) {
+            const attrs = { d: `M ${beam.x1} ${beam.y1} Q ${beam.cx} ${beam.cy} ${beam.x2} ${beam.y2}`, fill: 'none', stroke: col, 'stroke-width': beam.width || 2.5, 'stroke-linecap': 'round', opacity: beam.opacity ?? 1 };
+            if (dash) attrs['stroke-dasharray'] = dash;
+            gB.appendChild(elSvg('path', attrs));
+          } else {
+            const attrs = { x1: beam.x1, y1: beam.y1, x2: beam.x2, y2: beam.y2, stroke: col, 'stroke-width': beam.width || 2, 'stroke-linecap': 'round', opacity: beam.opacity ?? 1 };
+            if (dash) attrs['stroke-dasharray'] = dash;
+            gB.appendChild(elSvg('line', attrs));
+            renderBeamArrows(beam, col).forEach((arr) => gB.appendChild(arr));
+          }
+        }
+        exp.appendChild(gB);
+
+        const gC = elSvg('g', { id: 'layer-components' });
+        for (const c of state.components) {
+          if (c.type !== 'TEXT') gC.appendChild(renderComponentSymbol(c, true, inkTheme));
+        }
+        exp.appendChild(gC);
+
+        const gL = elSvg('g', { id: 'layer-labels' });
+        for (const c of state.components) {
+          if (!c.label || c.showLabel === false) continue;
+          const t = elSvg('text', {
+            x: c.x + (c.labelDx || 0), y: c.y + (c.labelDy || 0),
+            'text-anchor': 'middle', 'dominant-baseline': 'middle',
+            'font-family': 'system-ui, Arial, sans-serif', 'font-size': c.type === 'TEXT' ? 14 : 13,
+            'font-weight': c.type === 'TEXT' ? 500 : 600, fill: tc.ink
+          });
+          t.textContent = c.label;
+          gL.appendChild(t);
+        }
+        exp.appendChild(gL);
+
+        return { svgStr: '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(exp), bounds: b };
+      }
+
+      function buildDrawioXml() {
+        let cells = ''; let id = 2;
+        for (const z of state.zones) {
+          cells += `<mxCell id="${id++}" value="${escapeHtml(z.title || '')}" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=${z.bg || '#eff6ff'};strokeColor=${z.border || '#64748b'};verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" as="geometry" /></mxCell>`;
+        }
+        for (const b of state.beams) {
+          const dash = b.style === 'dashed' || b.style === 'dotted' ? 'dashed=1;' : '';
+          const col = resolveBeamColor(b, 'light');
+          const style = `endArrow=${b.arrow === 'end' || b.arrow === 'both' ? 'classic' : 'none'};startArrow=${b.arrow === 'start' || b.arrow === 'both' ? 'classic' : 'none'};html=1;rounded=0;strokeColor=${col};strokeWidth=${b.width || 2};${dash}`;
+          cells += `<mxCell id="${id++}" value="" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="${b.x1}" y="${b.y1}" as="sourcePoint" /><mxPoint x="${b.x2}" y="${b.y2}" as="targetPoint" /></mxGeometry></mxCell>`;
+        }
+        for (const c of state.components) {
+          if (c.type !== 'TEXT') {
+            const w = Math.round((c.width || 44) * (c.scale || 1));
+            const h = Math.round((c.height || 10) * (c.scale || 1));
+            cells += `<mxCell id="${id++}" value="" style="rounded=0;whiteSpace=wrap;html=1;rotation=${c.angle || 0};fillColor=#f1f5f9;strokeColor=#0f172a;strokeWidth=1.8;" vertex="1" parent="1"><mxGeometry x="${Math.round(c.x - w / 2)}" y="${Math.round(c.y - h / 2)}" width="${w}" height="${h}" as="geometry" /></mxCell>`;
+          }
+          if (c.label && c.showLabel !== false) {
+            cells += `<mxCell id="${id++}" value="${escapeHtml(c.label)}" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=13;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1"><mxGeometry x="${Math.round(c.x + (c.labelDx || 0) - 45)}" y="${Math.round(c.y + (c.labelDy || 0) - 12)}" width="90" height="24" as="geometry" /></mxCell>`;
+          }
+        }
+        return `<?xml version="1.0" encoding="UTF-8"?><mxfile host="app.diagrams.net"><diagram id="opt" name="Circuito Óptico"><mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" page="1" pageWidth="1200" pageHeight="850"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel></diagram></mxfile>`;
+      }
+
+      function downloadFile(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      document.getElementById('act-export-html').addEventListener('click', () => {
+        downloadFile(PRISTINE_INDEX_HTML, 'index.html', 'text/html;charset=utf-8');
+        exportDropdown.classList.add('hidden');
+        showToast('index.html descargado (listo para GitHub Pages)');
+      });
+
+      document.getElementById('act-export-svg').addEventListener('click', () => {
+        downloadFile(buildCleanSvg(exportTheme).svgStr, `circuito_optico_${exportTheme}.svg`, 'image/svg+xml;charset=utf-8');
+        exportDropdown.classList.add('hidden');
+        showToast('SVG vectorial descargado');
+      });
+
+      document.getElementById('act-copy-svg').addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = buildCleanSvg(exportTheme).svgStr;
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('SVG copiado al portapapeles'); }
+        catch (_) { showToast('No se pudo copiar'); }
+        document.body.removeChild(ta);
+        exportDropdown.classList.add('hidden');
+      });
+
+      document.getElementById('act-export-png').addEventListener('click', () => {
+        const { svgStr, bounds } = buildCleanSvg(exportTheme);
+        const scale = 3;
+        const canvas = document.createElement('canvas');
+        canvas.width = bounds.w * scale;
+        canvas.height = bounds.h * scale;
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        const url = URL.createObjectURL(new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' }));
+        img.onload = () => {
+          if (exportTheme !== 'transparent') {
+            ctx.fillStyle = exportTheme === 'dark' ? '#0b1120' : '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => {
+            if (!blob) return;
+            const u = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = u; a.download = `circuito_optico_${exportTheme}.png`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(u), 1000);
+            showToast('PNG 3x descargado');
+          }, 'image/png');
+        };
+        img.src = url;
+        exportDropdown.classList.add('hidden');
+      });
+
+      document.getElementById('act-export-drawio').addEventListener('click', () => {
+        downloadFile(buildDrawioXml(), 'circuito_optico.drawio', 'application/xml;charset=utf-8');
+        exportDropdown.classList.add('hidden');
+        showToast('Archivo .drawio descargado');
+      });
+
+      document.getElementById('act-save-json').addEventListener('click', () => {
+        downloadFile(JSON.stringify(state, null, 2), 'circuito_optico.json', 'application/json');
+        exportDropdown.classList.add('hidden');
+        showToast('Proyecto JSON guardado');
+      });
+
+      const inputLoadJson = document.getElementById('input-load-json');
+      document.getElementById('act-load-json').addEventListener('click', () => {
+        exportDropdown.classList.add('hidden');
+        inputLoadJson.click();
+      });
+      inputLoadJson.addEventListener('change', (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = (ev) => {
+          try {
+            const p = JSON.parse(ev.target.result);
+            if (Array.isArray(p.components) && Array.isArray(p.beams)) {
+              state = { paletteMode: p.paletteMode || 'mono', zones: p.zones || [], components: p.components, beams: p.beams };
+              setPaletteMode(state.paletteMode, false);
+              selected = null; pushHistory(); render(); fitToView();
+              showToast('Proyecto cargado');
+            }
+          } catch (_) { showToast('Archivo JSON inválido'); }
+        };
+        r.readAsText(f);
+        inputLoadJson.value = '';
+      });
+
+      // =========================================================================
+      // 12. INICIALIZACIÓN
+      // =========================================================================
+      renderPalette();
+      setPaletteMode(state.paletteMode || 'mono', false);
+      initTheme();
+      pushHistory();
+      window.addEventListener('load', fitToView);
+      window.addEventListener('resize', fitToView);
+      setTimeout(fitToView, 60);
+    })();
+  </script>
+</body>
+</html>
